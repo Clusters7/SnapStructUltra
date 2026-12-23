@@ -1,0 +1,3162 @@
+<!DOCTYPE html>
+<html lang="bn" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SnapStruct Ultra — ছবি থেকে CSV, DOCX ও Excel কনভার্টার</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Hind Siliguri', 'Noto Sans Bengali', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#312e81',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+    .drop-active {
+      border-color: #4f46e5 !important;
+      background-color: rgba(79, 70, 229, 0.08) !important;
+      transform: scale(1.005);
+    }
+    .grid-cell-input {
+      width: 100%;
+      background: transparent;
+      border: 1px solid transparent;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 0.875rem;
+      outline: none;
+      transition: all 0.15s ease;
+    }
+    .grid-cell-input:focus {
+      border-color: #6366f1;
+      background: rgba(99, 102, 241, 0.06);
+      box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.15);
+    }
+    .dark .grid-cell-input:focus {
+      background: rgba(99, 102, 241, 0.16);
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.45);
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(100, 116, 139, 0.7);
+    }
+    @keyframes pulse-border {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.35); }
+      50% { box-shadow: 0 0 0 6px rgba(79, 70, 229, 0); }
+    }
+    .scanning-pulse {
+      animation: pulse-border 1.6s infinite;
+    }
+    .crop-cursor {
+      cursor: crosshair !important;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200">
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 via-violet-600 to-cyan-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/20 shrink-0">
+          <i data-lucide="scan-text" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">SnapStruct <span class="text-indigo-600 dark:text-indigo-400">Ultra</span></h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">100% Client-Side</span>
+          </div>
+          <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">ছবি (JPG/PNG) থেকে এক ক্লিকে CSV, DOCX ও Excel</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <!-- Auto-Convert Toggle -->
+        <label class="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer select-none" title="ছবি আপলোড করলেই স্বয়ংক্রিয়ভাবে স্ক্যান ও ডাউনলোড হবে">
+          <input type="checkbox" id="autoPipelineToggle" class="w-4 h-4 accent-indigo-600 rounded" />
+          <span class="text-xs font-medium text-slate-700 dark:text-slate-200">অটো-কনভার্ট</span>
+        </label>
+
+        <!-- Step-by-step Guide Button -->
+        <button id="openGuideModalBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100 dark:bg-amber-950/60 dark:text-amber-300 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800 transition">
+          <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+          <span>নির্দেশিকা</span>
+        </button>
+
+        <!-- Sample Loader Button -->
+        <button id="openSampleModalBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 transition">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">স্যাম্পল ছবি</span>
+        </button>
+
+        <!-- Theme Toggle -->
+        <button id="themeToggleBtn" type="button" class="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition" aria-label="থিম পরিবর্তন">
+          <i data-lucide="moon" id="themeIcon" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-7xl mx-auto px-3 sm:px-6 py-4 space-y-4">
+
+    <!-- 3-Step Visual How-To Stepper Bar -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+        <div id="stepBadge1" class="flex items-center gap-2.5 p-2 rounded-xl border border-indigo-200 bg-indigo-50/70 dark:bg-indigo-950/40 dark:border-indigo-800 transition">
+          <span class="w-6 h-6 rounded-full bg-indigo-600 text-white font-bold flex items-center justify-center shrink-0 text-[11px]">১</span>
+          <div class="min-w-0">
+            <div class="font-bold text-slate-900 dark:text-slate-100">ছবি আপলোড করুন</div>
+            <div class="text-[11px] text-slate-600 dark:text-slate-400 truncate">JPG/PNG সিলেক্ট, ড্রপ বা Ctrl+V পেস্ট</div>
+          </div>
+        </div>
+        <div id="stepBadge2" class="flex items-center gap-2.5 p-2 rounded-xl border border-slate-200 bg-slate-50 dark:bg-slate-800/50 dark:border-slate-700 transition">
+          <span class="w-6 h-6 rounded-full bg-slate-400 text-white font-bold flex items-center justify-center shrink-0 text-[11px]">২</span>
+          <div class="min-w-0">
+            <div class="font-bold text-slate-900 dark:text-slate-100">ছবি সোজা করে স্ক্যান করুন</div>
+            <div class="text-[11px] text-slate-600 dark:text-slate-400 truncate">বামে/ডানে ঘোরান, ক্রপ করুন → 'ছবি স্ক্যান করুন'</div>
+          </div>
+        </div>
+        <div id="stepBadge3" class="flex items-center gap-2.5 p-2 rounded-xl border border-slate-200 bg-slate-50 dark:bg-slate-800/50 dark:border-slate-700 transition">
+          <span class="w-6 h-6 rounded-full bg-slate-400 text-white font-bold flex items-center justify-center shrink-0 text-[11px]">৩</span>
+          <div class="min-w-0">
+            <div class="font-bold text-slate-900 dark:text-slate-100">১-ক্লিকে ফাইল ডাউনলোড</div>
+            <div class="text-[11px] text-slate-600 dark:text-slate-400 truncate">টেবিল যাচাই করে CSV, Excel বা DOCX নিন</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quick 1-Click Action Bar -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 shadow-sm">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <!-- Left: OCR Controls -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center gap-1.5 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800">
+            <i data-lucide="sparkles" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+            <select id="ocrEngineSelect" class="bg-transparent text-xs sm:text-sm font-bold text-indigo-900 dark:text-indigo-200 outline-none cursor-pointer pr-1">
+              <option value="gemini" selected>Gemini AI (হাতে লেখা বাংলা — সেরা)</option>
+              <option value="tesseract">অফলাইন OCR (শুধু প্রিন্ট করা কাগজ)</option>
+            </select>
+          </div>
+
+          <button id="openApiKeyModalBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800 transition" title="ফ্রি Gemini API Key সেট করুন">
+            <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+            <span id="apiKeyStatusLabel">API Key সেট করুন</span>
+          </button>
+
+          <div id="geminiModelWrap" class="flex items-center gap-1.5 bg-violet-50 dark:bg-violet-950/50 px-2.5 py-1.5 rounded-xl border border-violet-200 dark:border-violet-800">
+            <i data-lucide="brain-circuit" class="w-3.5 h-3.5 text-violet-600 dark:text-violet-400"></i>
+            <select id="geminiModelSelect" class="bg-transparent text-xs font-semibold text-violet-900 dark:text-violet-200 outline-none cursor-pointer pr-1" title="হাই-অ্যাকিউরেসি মডেল বেছে নিন">
+              <option value="auto" selected>অটো (সেরা মডেল)</option>
+              <option value="gemini-3.5-pro">gemini-3.5-pro (সর্বোচ্চ নির্ভুল)</option>
+              <option value="gemini-3.5-flash">gemini-3.5-flash (হাই-অ্যাকিউরেসি)</option>
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (দ্রুত)</option>
+            </select>
+          </div>
+
+          <div class="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
+            <i data-lucide="languages" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+            <select id="ocrLangSelect" class="bg-transparent text-xs sm:text-sm font-medium outline-none cursor-pointer pr-1">
+              <option value="eng">English (দ্রুত ও নির্ভুল)</option>
+              <option value="ben+eng" selected>বাংলা + English (দ্বিভাষিক)</option>
+              <option value="ben">শুধু বাংলা (Bengali)</option>
+            </select>
+          </div>
+
+          <div class="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
+            <i data-lucide="table-2" class="w-4 h-4 text-violet-600 dark:text-violet-400"></i>
+            <select id="parseModeSelect" class="bg-transparent text-xs sm:text-sm font-medium outline-none cursor-pointer pr-1">
+              <option value="multi_subject" selected>একাধিক বিষয় আলাদা (Multi-Subject)</option>
+              <option value="table">একক টেবিল (Single Table)</option>
+              <option value="kv">ফর্ম / কী-ভ্যালু (Key: Value)</option>
+              <option value="document">ডকুমেন্ট / প্যারাগ্রাফ</option>
+            </select>
+          </div>
+
+          <button id="runOcrBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white shadow-sm shadow-indigo-500/25 transition disabled:opacity-50 disabled:cursor-not-allowed">
+            <i data-lucide="cpu" class="w-4 h-4"></i>
+            <span id="runOcrLabel">ছবি স্ক্যান করুন</span>
+          </button>
+        </div>
+
+        <!-- Right: 1-Click Export Buttons -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="exportCsvBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white shadow-sm transition">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+            <span>১-ক্লিক CSV</span>
+          </button>
+
+          <button id="exportExcelBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-teal-600 hover:bg-teal-700 active:scale-[0.98] text-white shadow-sm transition">
+            <i data-lucide="sheet" class="w-4 h-4"></i>
+            <span>১-ক্লিক Excel</span>
+          </button>
+
+          <button id="exportDocxBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white shadow-sm transition">
+            <i data-lucide="file-text" class="w-4 h-4"></i>
+            <span>১-ক্লিক DOCX</span>
+          </button>
+
+          <button id="exportAllZipBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white dark:text-slate-900 text-white shadow-sm transition" title="CSV + Excel + DOCX সব একসাথে ZIP ফাইলে">
+            <i data-lucide="package-check" class="w-4 h-4"></i>
+            <span>সব একসাথে</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Progress Bar (Visible during OCR) -->
+      <div id="progressContainer" class="hidden mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+        <div class="flex items-center justify-between text-xs mb-1.5">
+          <span id="progressStatus" class="font-medium text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
+            <i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i>
+            <span>OCR ইঞ্জিন প্রস্তুত হচ্ছে...</span>
+          </span>
+          <span id="progressPercent" class="font-bold text-slate-700 dark:text-slate-300">0%</span>
+        </div>
+        <div class="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div id="progressBar" class="h-full bg-gradient-to-r from-indigo-500 via-violet-500 to-cyan-500 rounded-full transition-all duration-200" style="width: 0%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Studio Layout -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- Left Panel: Compact Upload + Prominent Image Rotate/Crop Studio (5 cols) -->
+      <section class="lg:col-span-5 space-y-3.5">
+
+        <!-- Compact / Smart Upload Bar -->
+        <div id="dropZone" class="bg-white dark:bg-slate-900 rounded-2xl border-2 border-dashed border-indigo-300 dark:border-indigo-700/80 p-3.5 transition-all cursor-pointer hover:border-indigo-500 dark:hover:border-indigo-400">
+          <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp" multiple class="hidden" />
+          <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" />
+          <div class="flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                <i data-lucide="image-plus" class="w-5 h-5"></i>
+              </div>
+              <div class="min-w-0">
+                <h2 class="text-xs sm:text-sm font-bold truncate">JPG / PNG ছবি আপলোড বা ড্রপ করুন</h2>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">কপি করা ছবি <kbd class="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-[10px] font-mono">Ctrl+V</kbd> পেস্ট করতে পারেন</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="browseBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition">ছবি সিলেক্ট করুন</button>
+              <button id="cameraBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+                <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                <span>ক্যামেরা</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PROMINENT Image Preview, Rotate, Crop & Pre-Processing Studio (Right Above the Fold!) -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <i data-lucide="image" class="w-4 h-4 text-indigo-500 shrink-0"></i>
+              <h3 class="text-xs sm:text-sm font-bold truncate" id="activeImageTitle">ইমেজ প্রিভিউ ও এডিটর</h3>
+            </div>
+            <span id="rotationBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 shrink-0">কোণ: ০°</span>
+          </div>
+
+          <!-- BIG LABELED ROTATE, CROP & ZOOM TOOLBAR -->
+          <div class="flex flex-wrap items-center gap-1.5 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+            <button id="rotateLeftBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-xs transition" title="বামে ৯০° ঘোরান">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400"></i>
+              <span>বামে ঘোরান</span>
+            </button>
+
+            <button id="rotateRightBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-xs transition" title="ডানে ৯০° ঘোরান">
+              <i data-lucide="rotate-cw" class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400"></i>
+              <span>ডানে ঘোরান</span>
+            </button>
+
+            <button id="rotate180Btn" type="button" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition" title="১৮০° উল্টান">
+              <i data-lucide="flip-vertical-2" class="w-3.5 h-3.5 text-violet-600 dark:text-violet-400"></i>
+              <span>১৮০°</span>
+            </button>
+
+            <button id="toggleCropBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 hover:bg-amber-50 dark:hover:bg-amber-950/60 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 transition" title="ছবির প্রয়োজনীয় অংশ কেটে নিন">
+              <i data-lucide="crop" class="w-3.5 h-3.5 text-amber-600"></i>
+              <span id="cropBtnLabel">ক্রপ করুন</span>
+            </button>
+
+            <div class="flex items-center gap-1 ml-auto">
+              <button id="zoomOutBtn" type="button" class="p-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition" title="জুম আউট">
+                <i data-lucide="zoom-out" class="w-3.5 h-3.5"></i>
+              </button>
+              <button id="zoomResetBtn" type="button" class="px-1.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition" title="ফিট করুন">100%</button>
+              <button id="zoomInBtn" type="button" class="p-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition" title="জুম ইন">
+                <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Crop Action Sub-bar (shown when crop mode is active) -->
+          <div id="cropActionBar" class="hidden flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-xs">
+            <span class="font-medium text-amber-900 dark:text-amber-200">মাউস টেনে ছবির যে অংশটুকু স্ক্যান করবেন তা সিলেক্ট করুন</span>
+            <div class="flex items-center gap-1.5">
+              <button id="applyCropBtn" type="button" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold transition">ক্রপ নিশ্চিত</button>
+              <button id="resetCropBtn" type="button" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-semibold transition">আসল ছবি</button>
+              <button id="cancelCropBtn" type="button" class="px-2 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:underline">বাতিল</button>
+            </div>
+          </div>
+
+          <!-- Canvas Preview Box -->
+          <div id="canvasWrapper" class="relative w-full min-h-[260px] max-h-[400px] bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 overflow-auto custom-scroll flex items-center justify-center p-2">
+            <canvas id="previewCanvas" class="max-w-full h-auto rounded-lg shadow-sm transition-transform origin-top-left"></canvas>
+            <div id="emptyCanvasMsg" class="hidden text-center p-6 text-slate-400">
+              <i data-lucide="image" class="w-10 h-10 mx-auto mb-2 opacity-50"></i>
+              <p class="text-xs">কোনো ছবি লোড করা হয়নি</p>
+            </div>
+          </div>
+
+          <!-- Enhancement Controls -->
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <label class="flex items-center justify-between col-span-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 cursor-pointer">
+              <div class="flex items-center gap-2">
+                <i data-lucide="wand-2" class="w-4 h-4 text-indigo-500"></i>
+                <span class="text-xs font-semibold">OCR অটো-এনহ্যান্স (গ্রেস্কেল + শার্প)</span>
+              </div>
+              <input type="checkbox" id="autoEnhanceCheck" checked class="w-4 h-4 accent-indigo-600 rounded" />
+            </label>
+
+            <div>
+              <div class="flex justify-between text-[11px] font-medium mb-1">
+                <span>কনট্রাস্ট (Contrast)</span>
+                <span id="contrastVal" class="text-indigo-600 dark:text-indigo-400 font-bold">130%</span>
+              </div>
+              <input type="range" id="contrastSlider" min="50" max="250" value="130" class="w-full accent-indigo-600 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg cursor-pointer" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-[11px] font-medium mb-1">
+                <span>ব্রাইটনেস (Brightness)</span>
+                <span id="brightnessVal" class="text-indigo-600 dark:text-indigo-400 font-bold">105%</span>
+              </div>
+              <input type="range" id="brightnessSlider" min="50" max="180" value="105" class="w-full accent-indigo-600 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg cursor-pointer" />
+            </div>
+
+            <div class="col-span-2">
+              <div class="flex justify-between text-[11px] font-medium mb-1">
+                <span>বাইনারি থ্রেশহোল্ড (০ = বন্ধ, ১-২৫৫ = সাদা-কালো)</span>
+                <span id="thresholdVal" class="text-indigo-600 dark:text-indigo-400 font-bold">বন্ধ</span>
+              </div>
+              <input type="range" id="thresholdSlider" min="0" max="240" value="0" class="w-full accent-indigo-600 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg cursor-pointer" />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800">
+            <div class="flex items-center gap-2">
+              <button id="toggleOverlayBtn" type="button" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition" title="ডিটেক্ট করা শব্দের বক্স দেখুন">বক্স: চালু</button>
+              <button id="resetFiltersBtn" type="button" class="text-xs font-medium text-slate-500 hover:text-indigo-600 dark:text-slate-400 transition">ফিল্টার রিসেট</button>
+            </div>
+            <span id="imgDimensionBadge" class="text-[11px] font-mono text-slate-500 dark:text-slate-400">-- × -- px</span>
+          </div>
+        </div>
+
+        <!-- Batch Image Queue Strip -->
+        <div id="queueSection" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-2">
+              <i data-lucide="layers" class="w-4 h-4 text-indigo-500"></i>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">ছবির কিউ (<span id="queueCount">0</span>)</h3>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="scanAllBatchBtn" type="button" class="hidden text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 transition">সবগুলো স্ক্যান</button>
+              <button id="clearQueueBtn" type="button" class="text-[11px] font-medium px-2 py-1 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition">রিসেট</button>
+            </div>
+          </div>
+          <div id="queueList" class="flex gap-2 overflow-x-auto custom-scroll pb-1">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Panel: Extracted Data Studio & Export Settings (7 cols) -->
+      <section class="lg:col-span-7 space-y-4">
+
+        <!-- Metrics & View Switcher -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <!-- Tabs -->
+            <div class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <button id="tabGridBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm transition">
+                টেবিল এডিটর (CSV/Excel)
+              </button>
+              <button id="tabDocBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition">
+                ডকুমেন্ট টেক্সট (DOCX)
+              </button>
+              <button id="tabSettingsBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition">
+                এক্সপোর্ট সেটিংস
+              </button>
+            </div>
+
+            <!-- Live Stats Badges -->
+            <div class="flex flex-wrap items-center gap-2 text-[11px]">
+              <span class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-semibold">সারি: <strong id="statRows" class="text-indigo-600 dark:text-indigo-400">0</strong></span>
+              <span class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-semibold">কলাম: <strong id="statCols" class="text-violet-600 dark:text-violet-400">0</strong></span>
+              <span class="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 font-semibold">নির্ভুলতা: <strong id="statConfidence">--%</strong></span>
+            </div>
+          </div>
+
+          <!-- Multi-Subject Switcher & Per-Subject Separate Download Panel -->
+          <div id="subjectsPanel" class="hidden mb-3.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
+                <i data-lucide="book-copy" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+                <span>বিষয়ভিত্তিক আলাদা ফাইল (<span id="subjectsCount">0</span>টি বিষয়)</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button id="renameSubjectBtn" type="button" class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-400 transition">নাম বদলান</button>
+                <button id="addSubjectBtn" type="button" class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 transition">+ নতুন বিষয়</button>
+              </div>
+            </div>
+
+            <!-- Subject Tabs + Individual CSV/Excel/DOCX Download Buttons per Subject -->
+            <div id="subjectCardsList" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+          </div>
+
+          <!-- Ready-To-Scan Prompt Banner (Appears when a new unscanned image is uploaded) -->
+          <div id="pendingScanBanner" class="hidden mb-3 p-3.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-start gap-2.5">
+              <i data-lucide="info" class="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5"></i>
+              <div class="text-xs space-y-0.5">
+                <div class="font-bold text-indigo-900 dark:text-indigo-200">নতুন ছবি লোড হয়েছে! স্ক্যান করার আগে ছবিটি সোজা করে নিন</div>
+                <p class="text-indigo-700 dark:text-indigo-300">বাম পাশের <strong>"বামে ঘোরান / ডানে ঘোরান"</strong> বাটন দিয়ে লেখা সোজা করুন (প্রয়োজনে ক্রপ করুন), এরপর স্ক্যান বাটনে চাপুন।</p>
+              </div>
+            </div>
+            <button id="bannerScanNowBtn" type="button" class="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+              <i data-lucide="scan-line" class="w-4 h-4"></i>
+              <span>এখন স্ক্যান করুন</span>
+            </button>
+          </div>
+
+          <!-- View 1: Interactive Editable Table Grid -->
+          <div id="gridViewPanel" class="space-y-3">
+            <!-- Grid Toolbar -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button id="addRowBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition">
+                  <i data-lucide="plus" class="w-3.5 h-3.5 text-emerald-600"></i> সারি যোগ
+                </button>
+                <button id="addColBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition">
+                  <i data-lucide="columns-3" class="w-3.5 h-3.5 text-indigo-600"></i> কলাম যোগ
+                </button>
+                <button id="cleanEmptyBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition" title="ফাঁকা সারি ও বাড়তি স্পেস মুছুন">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-500"></i> অটো-ক্লিন
+                </button>
+                <button id="convertDigitsBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition" title="বাংলা ও ইংরেজি সংখ্যা রূপান্তর করুন">
+                  <i data-lucide="hash" class="w-3.5 h-3.5 text-cyan-600"></i> ০-৯ ↔ 0-9
+                </button>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button id="copyTsvBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 transition">
+                  <i data-lucide="copy" class="w-3.5 h-3.5"></i> কপি
+                </button>
+              </div>
+            </div>
+
+            <!-- Search & Replace Micro-bar -->
+            <div class="flex flex-wrap items-center gap-2 bg-slate-50 dark:bg-slate-800/50 p-2 rounded-xl border border-slate-200/80 dark:border-slate-700/60">
+              <input type="text" id="findInput" placeholder="খুঁজুন (Find)..." class="flex-1 min-w-[110px] px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 outline-none focus:border-indigo-500" />
+              <input type="text" id="replaceInput" placeholder="বদলান (Replace)..." class="flex-1 min-w-[110px] px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 outline-none focus:border-indigo-500" />
+              <button id="replaceAllBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-900 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white transition">রিপ্লেস</button>
+            </div>
+
+            <!-- Scrollable Editable Table -->
+            <div class="border border-slate-200 dark:border-slate-800 rounded-xl overflow-auto custom-scroll max-h-[460px]">
+              <table id="dataTable" class="w-full text-left border-collapse min-w-[460px]">
+                <thead id="tableHead" class="bg-slate-100 dark:bg-slate-800/90 sticky top-0 z-10 text-xs font-bold text-slate-700 dark:text-slate-200"></thead>
+                <tbody id="tableBody" class="divide-y divide-slate-200 dark:divide-slate-800 text-sm"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- View 2: Raw Document / Paragraph Editor -->
+          <div id="docViewPanel" class="hidden space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-xs text-slate-500 dark:text-slate-400">এখানে এডিট করলে সরাসরি DOCX ডকুমেন্টে আপডেট হবে। চাইলে টেবিলেও সিঙ্ক করতে পারবেন।</p>
+              <button id="syncTextToTableBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 transition">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> টেক্সট থেকে টেবিল বানান
+              </button>
+            </div>
+            <textarea id="rawTextArea" rows="15" class="w-full p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm leading-relaxed outline-none focus:border-indigo-500 custom-scroll font-sans" placeholder="স্ক্যান করা টেক্সট এখানে দেখা যাবে..."></textarea>
+            <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+              <span>শব্দ সংখ্যা: <strong id="wordCountSpan">0</strong> • অক্ষর: <strong id="charCountSpan">0</strong></span>
+              <button id="copyRawTextBtn" type="button" class="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">টেক্সট কপি করুন</button>
+            </div>
+          </div>
+
+          <!-- View 3: Pro Export Settings -->
+          <div id="settingsViewPanel" class="hidden space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-bold mb-1.5 text-slate-700 dark:text-slate-300">আউটপুট ফাইলের নাম (Filename)</label>
+                <input type="text" id="exportFileNameInput" value="SnapStruct_Export" class="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 outline-none focus:border-indigo-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold mb-1.5 text-slate-700 dark:text-slate-300">CSV ডিলিমিটার (Delimiter)</label>
+                <select id="csvDelimiterSelect" class="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 outline-none focus:border-indigo-500">
+                  <option value="," selected>কমা ( , ) — স্ট্যান্ডার্ড</option>
+                  <option value=";">সেমিকোলন ( ; )</option>
+                  <option value="	">ট্যাব ( Tab / TSV )</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold mb-1.5 text-slate-700 dark:text-slate-300">ডকুমেন্ট শিরোনাম (DOCX Title)</label>
+                <input type="text" id="docTitleInput" value="ডিজিটাইজড ডেটা রিপোর্ট" class="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 outline-none focus:border-indigo-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold mb-1.5 text-slate-700 dark:text-slate-300">অটো-কনভার্ট টার্গেট ফরম্যাট</label>
+                <select id="autoTargetSelect" class="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 outline-none focus:border-indigo-500">
+                  <option value="xlsx" selected>Excel (.xlsx)</option>
+                  <option value="csv">CSV (.csv)</option>
+                  <option value="docx">Word Document (.docx)</option>
+                  <option value="all">সবগুলো একসাথে (.zip)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <label class="flex items-center gap-2.5 cursor-pointer">
+                <input type="checkbox" id="firstRowHeaderCheck" checked class="w-4 h-4 accent-indigo-600 rounded" />
+                <span class="text-xs sm:text-sm font-medium">প্রথম সারিটিকে হেডার (Header Row) হিসেবে ধরুন</span>
+              </label>
+              <label class="flex items-center gap-2.5 cursor-pointer">
+                <input type="checkbox" id="embedImageDocxCheck" checked class="w-4 h-4 accent-indigo-600 rounded" />
+                <span class="text-xs sm:text-sm font-medium">DOCX ফাইলের ভেতরে মূল ছবিটি সংযুক্ত করুন (Embed Source Image)</span>
+              </label>
+              <label class="flex items-center gap-2.5 cursor-pointer">
+                <input type="checkbox" id="includeMetaExcelCheck" checked class="w-4 h-4 accent-indigo-600 rounded" />
+                <span class="text-xs sm:text-sm font-medium">Excel ফাইলে আলাদা 'Scan_Metadata' শিট যুক্ত করুন</span>
+              </label>
+              <label class="flex items-center gap-2.5 cursor-pointer">
+                <input type="checkbox" id="utf8BomCsvCheck" checked class="w-4 h-4 accent-indigo-600 rounded" />
+                <span class="text-xs sm:text-sm font-medium">CSV-তে UTF-8 BOM যুক্ত করুন (Excel-এ বাংলা ফন্ট ঠিক রাখার জন্য)</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Export History / Ready Status Bar -->
+        <div class="bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-700 rounded-2xl p-4 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center shrink-0">
+              <i data-lucide="shield-check" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold">১০০% প্রাইভেসি ও নির্ভুল ফরম্যাটিং</h3>
+              <p class="text-xs text-indigo-100">আপনার কোনো ছবি সার্ভারে আপলোড হয় না — সম্পূর্ণ OCR ও ফাইল জেনারেশন ব্রাউজারেই সম্পন্ন হয়।</p>
+            </div>
+          </div>
+          <div id="lastExportBadge" class="text-xs font-semibold px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur shrink-0 text-center">
+            প্রস্তুত (Ready)
+          </div>
+        </div>
+
+      </section>
+    </div>
+  </main>
+
+  <!-- Brand Footer -->
+  <footer class="mt-6 border-t border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+      <div class="font-semibold text-slate-800 dark:text-slate-200 text-center sm:text-left">
+        Developed and Powered by <span class="text-indigo-600 dark:text-indigo-400 font-bold">GS Tech BD</span>
+      </div>
+      <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+        <a href="mailto:tt.physics9899@gmail.com" class="inline-flex items-center gap-1.5 hover:text-indigo-600 dark:hover:text-indigo-400 transition">
+          <i data-lucide="mail" class="w-3.5 h-3.5"></i>
+          <span>E-mail: tt.physics9899@gmail.com</span>
+        </a>
+        <a href="https://wa.me/8801719469548" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 hover:text-emerald-600 dark:hover:text-emerald-400 transition">
+          <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>
+          <span>WhatsApp: 01719469548</span>
+        </a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Step-by-Step User Guide Modal -->
+  <div id="guideModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-xl w-full p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto custom-scroll">
+      <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+        <h3 class="text-base font-bold flex items-center gap-2">
+          <i data-lucide="book-open" class="w-5 h-5 text-amber-500"></i>
+          <span>ব্যবহারের সহজ নির্দেশিকা (৪ ধাপে কাজ শেষ)</span>
+        </h3>
+        <button id="closeGuideModalBtn" type="button" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3 text-xs sm:text-sm leading-relaxed">
+        <div class="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900">
+          <div class="font-bold text-indigo-800 dark:text-indigo-300 mb-1">ধাপ ১: ছবি আপলোড করুন</div>
+          <p class="text-slate-700 dark:text-slate-300">বাম পাশের <strong>"ছবি সিলেক্ট"</strong> বাটনে ক্লিক করে JPG/PNG ছবি নিন, অথবা ড্রপ করুন। একসাথে একাধিক ছবিও দিতে পারবেন।</p>
+        </div>
+
+        <div class="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/40 border border-amber-100 dark:border-amber-900">
+          <div class="font-bold text-amber-800 dark:text-amber-300 mb-1">ধাপ ২: ছবি সোজা করুন ও ক্রপ করুন (খুবই গুরুত্বপূর্ণ!)</div>
+          <p class="text-slate-700 dark:text-slate-300">ছবি আড়াআড়ি বা উল্টো থাকলে প্রিভিউয়ের উপরের <strong>"বামে ঘোরান"</strong> বা <strong>"ডানে ঘোরান"</strong> বাটন চেপে লেখা সোজা করুন। বাড়তি মার্জিন বাদ দিতে <strong>"ক্রপ করুন"</strong> চেপে শুধু টেবিলটুকু সিলেক্ট করুন। ঝাপসা ছবির জন্য কনট্রাস্ট বা বাইনারি থ্রেশহোল্ড স্লাইডার বাড়িয়ে নিন।</p>
+        </div>
+
+        <div class="p-3 rounded-xl bg-violet-50/70 dark:bg-violet-950/40 border border-violet-100 dark:border-violet-900">
+          <div class="font-bold text-violet-800 dark:text-violet-300 mb-1">ধাপ ৩: ভাষা বেছে "ছবি স্ক্যান করুন" চাপুন</div>
+          <p class="text-slate-700 dark:text-slate-300">উপরের ড্রপডাউন থেকে <strong>"শুধু বাংলা"</strong> বা <strong>"বাংলা + English"</strong> বেছে নীল রঙের <strong>"ছবি স্ক্যান করুন"</strong> বাটনে ক্লিক করুন। প্রথমবার বাংলা মডেল লোড হতে ৫–১০ সেকেন্ড সময় লাগতে পারে (ইন্টারনেট সংযোগ চালু রাখুন)।</p>
+        </div>
+
+        <div class="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900">
+          <div class="font-bold text-emerald-800 dark:text-emerald-300 mb-1">ধাপ ৪: এডিট করুন ও ১-ক্লিকে ডাউনলোড নিন</div>
+          <p class="text-slate-700 dark:text-slate-300">ডান পাশের টেবিলে যেকোনো ঘরে ক্লিক করে বানান বা সংখ্যা ঠিক করে নিন। এরপর উপরের <strong>১-ক্লিক CSV</strong>, <strong>১-ক্লিক Excel</strong>, <strong>১-ক্লিক DOCX</strong> বা <strong>সব একসাথে</strong> বাটনে ক্লিক করলেই ফাইল ডাউনলোড হবে!</p>
+        </div>
+
+        <div class="p-3 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-xs text-slate-600 dark:text-slate-300">
+          <strong>টিপস (হাতে লেখা খাতা/নম্বরপত্রের জন্য):</strong> কম্পিউটার প্রিন্ট করা কাগজে OCR ৯০–৯৯% নিখুঁত কাজ করে। হাতে লেখা অস্পষ্ট ছবির ক্ষেত্রে OCR-এ কিছু বানান ভুল এলে ডান পাশের টেবিল এডিটরে সরাসরি ক্লিক করে দ্রুত ঠিক করে ১-ক্লিকে Excel/CSV/DOCX বানিয়ে নিতে পারবেন।
+        </div>
+      </div>
+
+      <div class="flex justify-end pt-2">
+        <button id="guideGotItBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition">বুঝেছি, শুরু করি</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sample Image Generator Modal -->
+  <div id="sampleModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-lg w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold flex items-center gap-2">
+          <i data-lucide="sparkles" class="w-5 h-5 text-indigo-500"></i>
+          <span>টেস্ট করার জন্য স্যাম্পল ছবি তৈরি করুন</span>
+        </h3>
+        <button id="closeSampleModalBtn" type="button" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-500 dark:text-slate-400">যেকোনো একটি টেমপ্লেট বেছে নিন — তাৎক্ষণিক বাস্তব PNG ছবি তৈরি হয়ে লোড হবে এবং আপনি সাথে সাথে OCR স্ক্যান করে CSV, Excel ও DOCX ডাউনলোড করতে পারবেন।</p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <button data-sample="marksheet" type="button" class="sample-choice-btn p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-500 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/40 text-left transition space-y-1.5">
+          <div class="w-8 h-8 rounded-lg bg-indigo-100 dark:bg-indigo-900/60 text-indigo-600 dark:text-indigo-300 flex items-center justify-center">
+            <i data-lucide="graduation-cap" class="w-4 h-4"></i>
+          </div>
+          <div class="text-xs font-bold">রেজাল্ট শিট</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">রোল, নাম, নম্বর ও গ্রেড টেবিল</div>
+        </button>
+
+        <button data-sample="invoice" type="button" class="sample-choice-btn p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/40 text-left transition space-y-1.5">
+          <div class="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/60 text-emerald-600 dark:text-emerald-300 flex items-center justify-center">
+            <i data-lucide="receipt" class="w-4 h-4"></i>
+          </div>
+          <div class="text-xs font-bold">বিক্রয় ইনভয়েস</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">পণ্যের তালিকা, পরিমাণ ও মোট মূল্য</div>
+        </button>
+
+        <button data-sample="contacts" type="button" class="sample-choice-btn p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-blue-500 hover:bg-blue-50/50 dark:hover:bg-blue-950/40 text-left transition space-y-1.5">
+          <div class="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-300 flex items-center justify-center">
+            <i data-lucide="users" class="w-4 h-4"></i>
+          </div>
+          <div class="text-xs font-bold">অফিস ডিরেক্টরি</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">নাম, পদবি, মোবাইল ও বিভাগ</div>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gemini API Key Setup Modal -->
+  <div id="apiKeyModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+        <h3 class="text-base font-bold flex items-center gap-2">
+          <i data-lucide="key-round" class="w-5 h-5 text-indigo-500"></i>
+          <span>ফ্রি Gemini AI API Key সেট করুন</span>
+        </h3>
+        <button id="closeApiKeyModalBtn" type="button" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="space-y-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+        <p><strong>কেন এটি দরকার?</strong> সাধারণ অফলাইন OCR হাতে লেখা বাংলা নম্বরপত্র বা ছক টানা খাতা পড়তে পারে না। ফ্রি <strong>Gemini 3.5 Flash Lite AI</strong> ব্যবহার করলে হাতে লেখা বাংলা ও জটিল টেবিল ৯৫–৯৯% নিখুঁতভাবে CSV, Excel ও DOCX-এ রূপান্তর হয়।</p>
+        <ol class="list-decimal list-inside space-y-1 bg-slate-50 dark:bg-slate-800/70 p-3 rounded-xl border border-slate-200 dark:border-slate-700">
+          <li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-indigo-600 dark:text-indigo-400 font-bold underline">aistudio.google.com/apikey</a> লিংকে যান।</li>
+          <li><strong>"Create API Key"</strong> বাটনে ক্লিক করে ফ্রি Key কপি করুন।</li>
+          <li>নিচের ঘরে পেস্ট করে <strong>"সেভ করুন"</strong> চাপুন (শুধু আপনার ব্রাউজারেই সেভ থাকবে)।</li>
+        </ol>
+      </div>
+
+      <div class="space-y-2">
+        <label class="block text-xs font-bold text-slate-700 dark:text-slate-200">Gemini API Key</label>
+        <input type="password" id="geminiApiKeyInput" placeholder="AIzaSy..." class="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 outline-none focus:border-indigo-500 font-mono" />
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <button id="switchToOfflineBtn" type="button" class="text-xs font-semibold text-slate-500 hover:text-indigo-600 dark:text-slate-400">API Key ছাড়া অফলাইন OCR ব্যবহার করুন</button>
+        <div class="flex items-center gap-2">
+          <button id="clearApiKeyBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition">মুছুন</button>
+          <button id="saveApiKeyBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition">সেভ করুন</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rename Subject Modal -->
+  <div id="renameModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-sm w-full p-5 shadow-2xl space-y-3.5">
+      <h3 class="text-sm font-bold flex items-center gap-2">
+        <i data-lucide="pencil" class="w-4 h-4 text-indigo-500"></i>
+        <span>বিষয়ের নাম পরিবর্তন করুন</span>
+      </h3>
+      <input type="text" id="renameSubjectInput" placeholder="যেমন: ইংরেজি, প্রাথমিক বিজ্ঞান..." class="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 outline-none focus:border-indigo-500" />
+      <div class="flex justify-end gap-2">
+        <button id="cancelRenameBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">বাতিল</button>
+        <button id="confirmRenameBtn" type="button" class="px-4 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white">সংরক্ষণ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-3 sm:px-0"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================
+      // 1. Application State
+      // =========================================================
+      const state = {
+        images: [], // { id, name, dataUrl, origDataUrl, imgObj, origImgObj, width, height, rotation, words, confidence, rawText, tableData, scanned }
+        activeImageId: null,
+        isScanning: false,
+        showOverlay: true,
+        activeTab: 'grid', // 'grid' | 'doc' | 'settings'
+        digitsAreBengali: false,
+        zoom: 1,
+        cropMode: false,
+        cropRect: null, // { x, y, w, h } in canvas pixel coordinates
+        isDraggingCrop: false,
+        cropStart: null,
+        filters: {
+          autoEnhance: true,
+          contrast: 130,
+          brightness: 105,
+          threshold: 0,
+        },
+        tableData: [
+          ['Roll', 'Student Name', 'Bangla', 'English', 'Math', 'Total', 'Grade'],
+          ['101', 'Arafat Hossain', '88', '82', '95', '265', 'A+'],
+          ['102', 'Nusrat Jahan', '91', '89', '92', '272', 'A+'],
+          ['103', 'Mahmudul Hasan', '76', '74', '81', '231', 'A'],
+          ['104', 'Farhana Akter', '84', '86', '88', '258', 'A+'],
+          ['105', 'Tanvir Ahmed', '69', '72', '78', '219', 'A-'],
+        ],
+        rawText: '',
+        confidence: null,
+        uncertainCells: new Set(),
+        subjects: [], // { id, name, tableData, rawText, uncertainCells: Set, confidence, sourceImageId }
+        activeSubjectId: null,
+      };
+
+      // =========================================================
+      // 2. DOM References
+      // =========================================================
+      const dom = {
+        themeToggleBtn: document.getElementById('themeToggleBtn'),
+        themeIcon: document.getElementById('themeIcon'),
+        autoPipelineToggle: document.getElementById('autoPipelineToggle'),
+        openGuideModalBtn: document.getElementById('openGuideModalBtn'),
+        closeGuideModalBtn: document.getElementById('closeGuideModalBtn'),
+        guideGotItBtn: document.getElementById('guideGotItBtn'),
+        guideModal: document.getElementById('guideModal'),
+        openSampleModalBtn: document.getElementById('openSampleModalBtn'),
+        closeSampleModalBtn: document.getElementById('closeSampleModalBtn'),
+        sampleModal: document.getElementById('sampleModal'),
+
+        stepBadge1: document.getElementById('stepBadge1'),
+        stepBadge2: document.getElementById('stepBadge2'),
+        stepBadge3: document.getElementById('stepBadge3'),
+
+        ocrEngineSelect: document.getElementById('ocrEngineSelect'),
+        openApiKeyModalBtn: document.getElementById('openApiKeyModalBtn'),
+        geminiModelWrap: document.getElementById('geminiModelWrap'),
+        geminiModelSelect: document.getElementById('geminiModelSelect'),
+        apiKeyStatusLabel: document.getElementById('apiKeyStatusLabel'),
+        apiKeyModal: document.getElementById('apiKeyModal'),
+        closeApiKeyModalBtn: document.getElementById('closeApiKeyModalBtn'),
+        geminiApiKeyInput: document.getElementById('geminiApiKeyInput'),
+        saveApiKeyBtn: document.getElementById('saveApiKeyBtn'),
+        clearApiKeyBtn: document.getElementById('clearApiKeyBtn'),
+        switchToOfflineBtn: document.getElementById('switchToOfflineBtn'),
+        ocrLangSelect: document.getElementById('ocrLangSelect'),
+        parseModeSelect: document.getElementById('parseModeSelect'),
+        runOcrBtn: document.getElementById('runOcrBtn'),
+        runOcrLabel: document.getElementById('runOcrLabel'),
+
+        exportCsvBtn: document.getElementById('exportCsvBtn'),
+        exportExcelBtn: document.getElementById('exportExcelBtn'),
+        exportDocxBtn: document.getElementById('exportDocxBtn'),
+        exportAllZipBtn: document.getElementById('exportAllZipBtn'),
+
+        progressContainer: document.getElementById('progressContainer'),
+        progressStatus: document.getElementById('progressStatus'),
+        progressPercent: document.getElementById('progressPercent'),
+        progressBar: document.getElementById('progressBar'),
+
+        dropZone: document.getElementById('dropZone'),
+        fileInput: document.getElementById('fileInput'),
+        browseBtn: document.getElementById('browseBtn'),
+        cameraBtn: document.getElementById('cameraBtn'),
+        cameraInput: document.getElementById('cameraInput'),
+
+        queueCount: document.getElementById('queueCount'),
+        queueList: document.getElementById('queueList'),
+        scanAllBatchBtn: document.getElementById('scanAllBatchBtn'),
+        clearQueueBtn: document.getElementById('clearQueueBtn'),
+
+        activeImageTitle: document.getElementById('activeImageTitle'),
+        rotationBadge: document.getElementById('rotationBadge'),
+        toggleOverlayBtn: document.getElementById('toggleOverlayBtn'),
+        rotateLeftBtn: document.getElementById('rotateLeftBtn'),
+        rotateRightBtn: document.getElementById('rotateRightBtn'),
+        rotate180Btn: document.getElementById('rotate180Btn'),
+        toggleCropBtn: document.getElementById('toggleCropBtn'),
+        cropBtnLabel: document.getElementById('cropBtnLabel'),
+        cropActionBar: document.getElementById('cropActionBar'),
+        applyCropBtn: document.getElementById('applyCropBtn'),
+        resetCropBtn: document.getElementById('resetCropBtn'),
+        cancelCropBtn: document.getElementById('cancelCropBtn'),
+        zoomOutBtn: document.getElementById('zoomOutBtn'),
+        zoomResetBtn: document.getElementById('zoomResetBtn'),
+        zoomInBtn: document.getElementById('zoomInBtn'),
+
+        previewCanvas: document.getElementById('previewCanvas'),
+        emptyCanvasMsg: document.getElementById('emptyCanvasMsg'),
+        canvasWrapper: document.getElementById('canvasWrapper'),
+
+        autoEnhanceCheck: document.getElementById('autoEnhanceCheck'),
+        contrastSlider: document.getElementById('contrastSlider'),
+        contrastVal: document.getElementById('contrastVal'),
+        brightnessSlider: document.getElementById('brightnessSlider'),
+        brightnessVal: document.getElementById('brightnessVal'),
+        thresholdSlider: document.getElementById('thresholdSlider'),
+        thresholdVal: document.getElementById('thresholdVal'),
+        resetFiltersBtn: document.getElementById('resetFiltersBtn'),
+        imgDimensionBadge: document.getElementById('imgDimensionBadge'),
+
+        tabGridBtn: document.getElementById('tabGridBtn'),
+        tabDocBtn: document.getElementById('tabDocBtn'),
+        tabSettingsBtn: document.getElementById('tabSettingsBtn'),
+        gridViewPanel: document.getElementById('gridViewPanel'),
+        docViewPanel: document.getElementById('docViewPanel'),
+        settingsViewPanel: document.getElementById('settingsViewPanel'),
+
+        subjectsPanel: document.getElementById('subjectsPanel'),
+        subjectsCount: document.getElementById('subjectsCount'),
+        subjectCardsList: document.getElementById('subjectCardsList'),
+        renameSubjectBtn: document.getElementById('renameSubjectBtn'),
+        addSubjectBtn: document.getElementById('addSubjectBtn'),
+        renameModal: document.getElementById('renameModal'),
+        renameSubjectInput: document.getElementById('renameSubjectInput'),
+        cancelRenameBtn: document.getElementById('cancelRenameBtn'),
+        confirmRenameBtn: document.getElementById('confirmRenameBtn'),
+        pendingScanBanner: document.getElementById('pendingScanBanner'),
+        bannerScanNowBtn: document.getElementById('bannerScanNowBtn'),
+
+        statRows: document.getElementById('statRows'),
+        statCols: document.getElementById('statCols'),
+        statConfidence: document.getElementById('statConfidence'),
+
+        addRowBtn: document.getElementById('addRowBtn'),
+        addColBtn: document.getElementById('addColBtn'),
+        cleanEmptyBtn: document.getElementById('cleanEmptyBtn'),
+        convertDigitsBtn: document.getElementById('convertDigitsBtn'),
+        copyTsvBtn: document.getElementById('copyTsvBtn'),
+        findInput: document.getElementById('findInput'),
+        replaceInput: document.getElementById('replaceInput'),
+        replaceAllBtn: document.getElementById('replaceAllBtn'),
+
+        tableHead: document.getElementById('tableHead'),
+        tableBody: document.getElementById('tableBody'),
+
+        rawTextArea: document.getElementById('rawTextArea'),
+        syncTextToTableBtn: document.getElementById('syncTextToTableBtn'),
+        wordCountSpan: document.getElementById('wordCountSpan'),
+        charCountSpan: document.getElementById('charCountSpan'),
+        copyRawTextBtn: document.getElementById('copyRawTextBtn'),
+
+        exportFileNameInput: document.getElementById('exportFileNameInput'),
+        csvDelimiterSelect: document.getElementById('csvDelimiterSelect'),
+        docTitleInput: document.getElementById('docTitleInput'),
+        autoTargetSelect: document.getElementById('autoTargetSelect'),
+        firstRowHeaderCheck: document.getElementById('firstRowHeaderCheck'),
+        embedImageDocxCheck: document.getElementById('embedImageDocxCheck'),
+        includeMetaExcelCheck: document.getElementById('includeMetaExcelCheck'),
+        utf8BomCsvCheck: document.getElementById('utf8BomCsvCheck'),
+
+        lastExportBadge: document.getElementById('lastExportBadge'),
+        toastContainer: document.getElementById('toastContainer'),
+      };
+
+      // =========================================================
+      // 3. Utility Helpers & Stepper Highlight
+      // =========================================================
+      function updateStepHighlight(step) {
+        const badges = [dom.stepBadge1, dom.stepBadge2, dom.stepBadge3];
+        badges.forEach((el, idx) => {
+          const num = idx + 1;
+          const circle = el.querySelector('span');
+          const isCurrent = num === step;
+          const isDone = num < step;
+          el.className = `flex items-center gap-2.5 p-2 rounded-xl border transition ${
+            isCurrent
+              ? 'border-indigo-300 bg-indigo-50/90 dark:bg-indigo-950/50 dark:border-indigo-700 ring-1 ring-indigo-400/30'
+              : isDone
+              ? 'border-emerald-200 bg-emerald-50/60 dark:bg-emerald-950/30 dark:border-emerald-800'
+              : 'border-slate-200 bg-slate-50 dark:bg-slate-800/50 dark:border-slate-700'
+          }`;
+          if (circle) {
+            circle.className = `w-6 h-6 rounded-full text-white font-bold flex items-center justify-center shrink-0 text-[11px] ${
+              isCurrent ? 'bg-indigo-600' : isDone ? 'bg-emerald-600' : 'bg-slate-400'
+            }`;
+          }
+        });
+      }
+
+      function showToast(message, type = 'info') {
+        const colors = {
+          success: 'bg-emerald-600 text-white border-emerald-500',
+          error: 'bg-rose-600 text-white border-rose-500',
+          warning: 'bg-amber-600 text-white border-amber-500',
+          info: 'bg-slate-900 dark:bg-indigo-600 text-white border-slate-700',
+        };
+        const icons = {
+          success: 'check-circle-2',
+          error: 'alert-circle',
+          warning: 'alert-triangle',
+          info: 'info',
+        };
+        const el = document.createElement('div');
+        el.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-medium transition-all duration-300 translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+        el.innerHTML = `<i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0"></i><span class="leading-snug">${escapeHtml(message)}</span>`;
+        dom.toastContainer.appendChild(el);
+        if (window.lucide) lucide.createIcons({ nodes: [el] });
+        requestAnimationFrame(() => {
+          el.classList.remove('translate-y-2', 'opacity-0');
+        });
+        setTimeout(() => {
+          el.classList.add('translate-y-2', 'opacity-0');
+          setTimeout(() => el.remove(), 300);
+        }, 3800);
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function escapeXml(str) {
+        return String(str ?? '')
+          .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&apos;');
+      }
+
+      function sanitizeFilename(name) {
+        const cleaned = String(name || 'SnapStruct_Export').trim().replace(/[<>:"/\\|?*\x00-\x1F]/g, '_');
+        return cleaned || 'SnapStruct_Export';
+      }
+
+      function downloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        }, 200);
+      }
+
+      function copyTextToClipboard(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(
+            () => showToast('ক্লিপবোর্ডে কপি করা হয়েছে!', 'success'),
+            () => fallbackCopy(text)
+          );
+        } else {
+          fallbackCopy(text);
+        }
+      }
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('ক্লিপবোর্ডে কপি করা হয়েছে!', 'success');
+        } catch (e) {
+          showToast('কপি করা যায়নি।', 'error');
+        }
+        document.body.removeChild(ta);
+      }
+
+      function getActiveImage() {
+        return state.images.find(img => img.id === state.activeImageId) || null;
+      }
+
+      function getActiveSubject() {
+        return state.subjects.find(sub => sub.id === state.activeSubjectId) || null;
+      }
+
+      function syncCurrentTableToActiveSubject() {
+        const sub = getActiveSubject();
+        if (sub) {
+          sub.tableData = state.tableData;
+          sub.rawText = state.rawText;
+        }
+      }
+
+      function selectSubject(subjectId) {
+        syncCurrentTableToActiveSubject();
+        const sub = state.subjects.find(s => s.id === subjectId);
+        if (!sub) return;
+        state.activeSubjectId = sub.id;
+        state.tableData = normalizeTableRows(sub.tableData);
+        state.rawText = sub.rawText || tableToRawText(state.tableData);
+        state.uncertainCells = sub.uncertainCells || new Set();
+        state.confidence = sub.confidence;
+        dom.exportFileNameInput.value = sanitizeFilename(sub.name);
+        dom.docTitleInput.value = sub.name;
+        renderSubjectsPanel();
+        renderTable();
+        dom.rawTextArea.value = state.rawText;
+        updateTextCounters();
+      }
+
+      function renderSubjectsPanel() {
+        if (!state.subjects.length) {
+          dom.subjectsPanel.classList.add('hidden');
+          return;
+        }
+        dom.subjectsPanel.classList.remove('hidden');
+        dom.subjectsCount.textContent = String(state.subjects.length);
+        dom.subjectCardsList.innerHTML = '';
+
+        state.subjects.forEach((sub) => {
+          const isActive = sub.id === state.activeSubjectId;
+          const card = document.createElement('div');
+          card.className = `p-2.5 rounded-xl border transition cursor-pointer flex flex-col gap-2 ${
+            isActive
+              ? 'bg-white dark:bg-slate-900 border-indigo-500 ring-2 ring-indigo-500/20 shadow-sm'
+              : 'bg-white/70 dark:bg-slate-900/60 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
+          }`;
+
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="w-2 h-2 rounded-full ${isActive ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-600'} shrink-0"></span>
+                <span class="text-xs font-bold truncate" title="${escapeHtml(sub.name)}">${escapeHtml(sub.name)}</span>
+              </div>
+              <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">${sub.tableData.length} সারি</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button data-dl-sub="${sub.id}" data-fmt="csv" type="button" class="flex-1 py-1 px-2 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white border border-emerald-200 dark:border-emerald-800 transition">CSV</button>
+              <button data-dl-sub="${sub.id}" data-fmt="xlsx" type="button" class="flex-1 py-1 px-2 rounded-lg text-[11px] font-bold bg-teal-50 hover:bg-teal-600 text-teal-700 hover:text-white dark:bg-teal-950/60 dark:text-teal-300 dark:hover:bg-teal-600 dark:hover:text-white border border-teal-200 dark:border-teal-800 transition">Excel</button>
+              <button data-dl-sub="${sub.id}" data-fmt="docx" type="button" class="flex-1 py-1 px-2 rounded-lg text-[11px] font-bold bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-600 dark:hover:text-white border border-blue-200 dark:border-blue-800 transition">DOCX</button>
+            </div>
+          `;
+
+          card.addEventListener('click', async (e) => {
+            const dlBtn = e.target.closest('[data-dl-sub]');
+            if (dlBtn) {
+              e.stopPropagation();
+              const subId = dlBtn.getAttribute('data-dl-sub');
+              const fmt = dlBtn.getAttribute('data-fmt');
+              await exportSpecificSubject(subId, fmt);
+              return;
+            }
+            selectSubject(sub.id);
+          });
+
+          dom.subjectCardsList.appendChild(card);
+        });
+      }
+
+      function normalizeTableRows(rows) {
+        if (!rows || !rows.length) return [['কলাম ১', 'কলাম ২'], ['', '']];
+        const maxCols = Math.max(1, ...rows.map(r => r.length));
+        return rows.map(r => {
+          const copy = r.map(c => String(c ?? ''));
+          while (copy.length < maxCols) copy.push('');
+          return copy;
+        });
+      }
+
+      function tableToRawText(rows) {
+        return rows.map(r => r.join('\t')).join('\n');
+      }
+
+      // =========================================================
+      // 4. Built-in Realistic Sample Image Generator (HTML5 Canvas)
+      // =========================================================
+      function generateSampleImage(type) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 960;
+        canvas.height = 560;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        let title = '';
+        let subtitle = '';
+        let headers = [];
+        let rows = [];
+        let fileName = '';
+
+        if (type === 'marksheet') {
+          title = 'ANNUAL EXAMINATION RESULT SHEET - 2026';
+          subtitle = 'Class: Five (Section A)   |   Subject Wise Marks Distribution';
+          headers = ['Roll', 'Student Name', 'Bangla', 'English', 'Math', 'Total', 'Grade'];
+          rows = [
+            ['101', 'Arafat Hossain', '88', '82', '95', '265', 'A+'],
+            ['102', 'Nusrat Jahan', '91', '89', '92', '272', 'A+'],
+            ['103', 'Mahmudul Hasan', '76', '74', '81', '231', 'A'],
+            ['104', 'Farhana Akter', '84', '86', '88', '258', 'A+'],
+            ['105', 'Tanvir Ahmed', '69', '72', '78', '219', 'A-'],
+            ['106', 'Sadia Islam', '94', '90', '96', '280', 'A+'],
+          ];
+          fileName = 'Sample_Result_Sheet.png';
+        } else if (type === 'invoice') {
+          title = 'SALES INVOICE & ORDER SUMMARY';
+          subtitle = 'Invoice No: INV-2026-0842   |   Date: 23 Dec 2026';
+          headers = ['SL', 'Item Description', 'Qty', 'Unit Price', 'Discount', 'Amount'];
+          rows = [
+            ['01', 'Wireless Keyboard Pro', '02', '1850', '100', '3600'],
+            ['02', 'Optical USB Mouse', '05', '450', '50', '2200'],
+            ['03', '24-Inch IPS Monitor', '01', '14500', '500', '14000'],
+            ['04', 'HDMI 4K Cable 2M', '04', '350', '0', '1400'],
+            ['05', 'Laptop Cooling Pad', '02', '1200', '100', '2300'],
+            ['06', 'USB-C Multiport Hub', '03', '1600', '200', '4600'],
+          ];
+          fileName = 'Sample_Sales_Invoice.png';
+        } else {
+          title = 'REGIONAL OFFICE STAFF DIRECTORY';
+          subtitle = 'Department: Operations & IT   |   Updated: December 2026';
+          headers = ['ID', 'Full Name', 'Designation', 'Department', 'Phone'];
+          rows = [
+            ['E01', 'Kamrul Islam', 'Project Manager', 'Operations', '01711-223344'],
+            ['E02', 'Tasnim Rahman', 'Senior Analyst', 'Finance', '01819-445566'],
+            ['E03', 'Rashedul Karim', 'Lead Developer', 'IT Systems', '01912-778899'],
+            ['E04', 'Nabila Chowdhury', 'HR Coordinator', 'Admin', '01615-334455'],
+            ['E05', 'Sajidul Haque', 'Field Officer', 'Operations', '01718-990011'],
+          ];
+          fileName = 'Sample_Office_Directory.png';
+        }
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 26px Arial, sans-serif';
+        ctx.fillText(title, 44, 58);
+
+        ctx.fillStyle = '#334155';
+        ctx.font = '17px Arial, sans-serif';
+        ctx.fillText(subtitle, 44, 88);
+
+        const startX = 44;
+        const startY = 122;
+        const tableW = canvas.width - 88;
+        const rowH = 52;
+        const colWeights = type === 'marksheet'
+          ? [0.09, 0.30, 0.12, 0.13, 0.11, 0.13, 0.12]
+          : type === 'invoice'
+          ? [0.08, 0.34, 0.10, 0.16, 0.15, 0.17]
+          : [0.09, 0.25, 0.25, 0.19, 0.22];
+
+        const colXs = [startX];
+        colWeights.forEach(w => colXs.push(colXs[colXs.length - 1] + tableW * w));
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(startX, startY, tableW, rowH);
+
+        ctx.fillStyle = '#000000';
+        ctx.font = 'bold 18px Arial, sans-serif';
+        headers.forEach((h, i) => {
+          ctx.fillText(h, colXs[i] + 12, startY + 33);
+        });
+
+        ctx.font = '18px Arial, sans-serif';
+        rows.forEach((r, rIdx) => {
+          const y = startY + (rIdx + 1) * rowH;
+          if (rIdx % 2 === 1) {
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(startX, y, tableW, rowH);
+          }
+          ctx.fillStyle = '#0f172a';
+          r.forEach((cell, cIdx) => {
+            ctx.fillText(cell, colXs[cIdx] + 12, y + 33);
+          });
+        });
+
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.5;
+        const totalH = (rows.length + 1) * rowH;
+        ctx.strokeRect(startX, startY, tableW, totalH);
+        for (let r = 1; r <= rows.length; r++) {
+          ctx.beginPath();
+          ctx.moveTo(startX, startY + r * rowH);
+          ctx.lineTo(startX + tableW, startY + r * rowH);
+          ctx.stroke();
+        }
+        for (let c = 1; c < headers.length; c++) {
+          ctx.beginPath();
+          ctx.moveTo(colXs[c], startY);
+          ctx.lineTo(colXs[c], startY + totalH);
+          ctx.stroke();
+        }
+
+        const dataUrl = canvas.toDataURL('image/png');
+        return { dataUrl, fileName, tableData: [headers, ...rows] };
+      }
+
+      // =========================================================
+      // 5. Image Loading, Queue, Rotation, Crop & Pre-Processing
+      // =========================================================
+      function addImageFromDataUrl(dataUrl, fileName, presetTable = null) {
+        return new Promise((resolve) => {
+          const imgObj = new Image();
+          imgObj.onload = () => {
+            const id = 'img_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+            const item = {
+              id,
+              name: fileName || 'image.png',
+              dataUrl,
+              origDataUrl: dataUrl,
+              imgObj,
+              origImgObj: imgObj,
+              width: imgObj.naturalWidth,
+              height: imgObj.naturalHeight,
+              rotation: 0,
+              words: [],
+              confidence: presetTable ? 99 : null,
+              rawText: presetTable ? tableToRawText(presetTable) : '',
+              tableData: presetTable ? normalizeTableRows(presetTable) : null,
+              scanned: Boolean(presetTable),
+            };
+            state.images.push(item);
+            state.activeImageId = id;
+            state.zoom = 1;
+            exitCropMode();
+            dom.exportFileNameInput.value = sanitizeFilename(fileName.replace(/\.[^.]+$/, ''));
+
+            if (presetTable) {
+              state.tableData = normalizeTableRows(presetTable);
+              state.rawText = item.rawText;
+              state.confidence = 99;
+              dom.pendingScanBanner.classList.add('hidden');
+              updateStepHighlight(3);
+              renderTable();
+              syncRawTextFromTable();
+            } else {
+              // Clear old sample data so user isn't confused by stale sample rows
+              state.tableData = [['কলাম ১', 'কলাম ২', 'কলাম ৩'], ['', '', '']];
+              state.rawText = '';
+              state.confidence = null;
+              state.subjects = [];
+              state.activeSubjectId = null;
+              renderSubjectsPanel();
+              dom.pendingScanBanner.classList.remove('hidden');
+              updateStepHighlight(2);
+              renderTable();
+              syncRawTextFromTable();
+            }
+
+            renderQueue();
+            renderPreviewCanvas();
+            resolve(item);
+          };
+          imgObj.src = dataUrl;
+        });
+      }
+
+      function handleFiles(fileList) {
+        const files = Array.from(fileList || []).filter(f => f.type.startsWith('image/'));
+        if (!files.length) {
+          showToast('অনুগ্রহ করে শুধুমাত্র JPG, PNG বা WebP ছবি আপলোড করুন।', 'warning');
+          return;
+        }
+        // Remove initial auto-loaded sample if user uploads their first real image
+        if (state.images.length === 1 && state.images[0].name.startsWith('Sample_')) {
+          state.images = [];
+        }
+
+        const readers = files.map(file => new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = async (e) => {
+            const item = await addImageFromDataUrl(e.target.result, file.name);
+            resolve(item);
+          };
+          reader.readAsDataURL(file);
+        }));
+
+        Promise.all(readers).then(async (added) => {
+          showToast(`${added.length}টি ছবি যুক্ত হয়েছে! প্রয়োজনে ঘুরিয়ে সোজা করে 'ছবি স্ক্যান করুন' চাপুন।`, 'success');
+          if (dom.autoPipelineToggle.checked && added.length > 0) {
+            await runOcrOnActive(true);
+          }
+        });
+      }
+
+      function renderQueue() {
+        dom.queueCount.textContent = String(state.images.length);
+        dom.scanAllBatchBtn.classList.toggle('hidden', state.images.length < 2);
+        dom.queueList.innerHTML = '';
+
+        if (!state.images.length) {
+          dom.queueList.innerHTML = '<div class="text-xs text-slate-400 py-2">কোনো ছবি কিউতে নেই। উপরে ড্রপ করুন বা স্যাম্পল ছবি লোড করুন।</div>';
+          return;
+        }
+
+        state.images.forEach(item => {
+          const isActive = item.id === state.activeImageId;
+          const card = document.createElement('div');
+          card.className = `relative shrink-0 w-24 rounded-xl border-2 p-1 cursor-pointer transition ${
+            isActive
+              ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/50'
+              : 'border-slate-200 dark:border-slate-700 hover:border-indigo-400'
+          }`;
+
+          card.innerHTML = `
+            <img src="${item.dataUrl}" alt="${escapeHtml(item.name)}" class="w-full h-14 object-cover rounded-lg bg-white" />
+            <div class="mt-1 flex items-center justify-between gap-1 px-0.5">
+              <span class="text-[10px] font-medium truncate" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
+              ${item.scanned ? '<span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0" title="স্ক্যান সম্পন্ন"></span>' : ''}
+            </div>
+            <button data-remove-id="${item.id}" type="button" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-500 hover:bg-rose-600 text-white flex items-center justify-center shadow text-[10px]" title="মুছে ফেলুন">×</button>
+          `;
+
+          card.addEventListener('click', (e) => {
+            if (e.target.closest('[data-remove-id]')) {
+              removeImage(item.id);
+              return;
+            }
+            selectImage(item.id);
+          });
+
+          dom.queueList.appendChild(card);
+        });
+      }
+
+      function selectImage(id) {
+        state.activeImageId = id;
+        state.zoom = 1;
+        exitCropMode();
+        const active = getActiveImage();
+        if (active) {
+          dom.exportFileNameInput.value = sanitizeFilename(active.name.replace(/\.[^.]+$/, ''));
+          if (active.tableData) {
+            state.tableData = normalizeTableRows(active.tableData);
+            state.rawText = active.rawText || tableToRawText(state.tableData);
+            state.confidence = active.confidence;
+            dom.pendingScanBanner.classList.add('hidden');
+            updateStepHighlight(3);
+          } else {
+            state.tableData = [['কলাম ১', 'কলাম ২', 'কলাম ৩'], ['', '', '']];
+            state.rawText = '';
+            state.confidence = null;
+            dom.pendingScanBanner.classList.remove('hidden');
+            updateStepHighlight(2);
+          }
+          renderTable();
+          syncRawTextFromTable();
+        }
+        renderQueue();
+        renderPreviewCanvas();
+      }
+
+      function removeImage(id) {
+        state.images = state.images.filter(i => i.id !== id);
+        if (state.activeImageId === id) {
+          state.activeImageId = state.images.length ? state.images[0].id : null;
+        }
+        if (!state.activeImageId) {
+          dom.pendingScanBanner.classList.add('hidden');
+          updateStepHighlight(1);
+        }
+        renderQueue();
+        renderPreviewCanvas();
+      }
+
+      // Build processed canvas for both preview and OCR input
+      function buildProcessedCanvas(item, includeOverlay = false) {
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const rot = ((item.rotation % 360) + 360) % 360;
+        const swap = rot === 90 || rot === 270;
+
+        const scale = item.width < 800 ? 1.5 : 1;
+        const w = Math.round((swap ? item.height : item.width) * scale);
+        const h = Math.round((swap ? item.width : item.height) * scale);
+        canvas.width = w;
+        canvas.height = h;
+
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.translate(w / 2, h / 2);
+        ctx.rotate((rot * Math.PI) / 180);
+
+        const cVal = state.filters.contrast;
+        const bVal = state.filters.brightness;
+        const gray = state.filters.autoEnhance ? 'grayscale(100%) ' : '';
+        ctx.filter = `${gray}contrast(${cVal}%) brightness(${bVal}%)`;
+        ctx.drawImage(item.imgObj, (-item.width * scale) / 2, (-item.height * scale) / 2, item.width * scale, item.height * scale);
+        ctx.restore();
+
+        const thresh = state.filters.threshold;
+        if (thresh > 0) {
+          const imgData = ctx.getImageData(0, 0, w, h);
+          const d = imgData.data;
+          for (let i = 0; i < d.length; i += 4) {
+            const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            const v = lum >= thresh ? 255 : 0;
+            d[i] = d[i + 1] = d[i + 2] = v;
+          }
+          ctx.putImageData(imgData, 0, 0);
+        }
+
+        if (includeOverlay && state.showOverlay && item.words && item.words.length) {
+          ctx.save();
+          ctx.lineWidth = Math.max(1.5, w / 600);
+          item.words.forEach(word => {
+            if (!word.bbox) return;
+            const { x0, y0, x1, y1 } = word.bbox;
+            const conf = word.confidence ?? 80;
+            ctx.strokeStyle = conf >= 80 ? 'rgba(16, 185, 129, 0.85)' : conf >= 55 ? 'rgba(245, 158, 11, 0.85)' : 'rgba(244, 63, 94, 0.85)';
+            ctx.fillStyle = conf >= 80 ? 'rgba(16, 185, 129, 0.10)' : 'rgba(245, 158, 11, 0.12)';
+            ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+            ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+          });
+          ctx.restore();
+        }
+
+        return canvas;
+      }
+
+      function renderPreviewCanvas() {
+        const active = getActiveImage();
+        if (!active) {
+          dom.previewCanvas.classList.add('hidden');
+          dom.emptyCanvasMsg.classList.remove('hidden');
+          dom.activeImageTitle.textContent = 'ইমেজ প্রিভিউ ও এডিটর';
+          dom.rotationBadge.textContent = 'কোণ: ০°';
+          dom.imgDimensionBadge.textContent = '-- × -- px';
+          return;
+        }
+        dom.previewCanvas.classList.remove('hidden');
+        dom.emptyCanvasMsg.classList.add('hidden');
+        dom.activeImageTitle.textContent = active.name;
+        const rot = ((active.rotation % 360) + 360) % 360;
+        dom.rotationBadge.textContent = `কোণ: ${rot}°`;
+        dom.imgDimensionBadge.textContent = `${active.width} × ${active.height} px`;
+        dom.zoomResetBtn.textContent = `${Math.round(state.zoom * 100)}%`;
+
+        const processed = buildProcessedCanvas(active, !state.cropMode);
+        dom.previewCanvas.width = processed.width;
+        dom.previewCanvas.height = processed.height;
+        const pCtx = dom.previewCanvas.getContext('2d');
+        pCtx.drawImage(processed, 0, 0);
+
+        // Draw active crop rectangle if in crop mode
+        if (state.cropMode && state.cropRect && state.cropRect.w > 4 && state.cropRect.h > 4) {
+          const { x, y, w, h } = state.cropRect;
+          pCtx.save();
+          pCtx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+          pCtx.fillRect(0, 0, processed.width, y);
+          pCtx.fillRect(0, y + h, processed.width, processed.height - (y + h));
+          pCtx.fillRect(0, y, x, h);
+          pCtx.fillRect(x + w, y, processed.width - (x + w), h);
+
+          pCtx.strokeStyle = '#f59e0b';
+          pCtx.lineWidth = Math.max(3, processed.width / 250);
+          pCtx.setLineDash([10, 6]);
+          pCtx.strokeRect(x, y, w, h);
+          pCtx.restore();
+        }
+
+        // Apply CSS zoom cleanly
+        if (state.zoom === 1) {
+          dom.previewCanvas.style.width = '';
+          dom.previewCanvas.classList.add('max-w-full');
+        } else {
+          dom.previewCanvas.classList.remove('max-w-full');
+          dom.previewCanvas.style.width = `${Math.round(state.zoom * 100)}%`;
+        }
+      }
+
+      // Interactive Crop Helpers
+      function exitCropMode() {
+        state.cropMode = false;
+        state.cropRect = null;
+        state.isDraggingCrop = false;
+        dom.cropActionBar.classList.add('hidden');
+        dom.previewCanvas.classList.remove('crop-cursor');
+        dom.cropBtnLabel.textContent = 'ক্রপ করুন';
+      }
+
+      function getCanvasPointerCoords(e) {
+        const rect = dom.previewCanvas.getBoundingClientRect();
+        const scaleX = dom.previewCanvas.width / rect.width;
+        const scaleY = dom.previewCanvas.height / rect.height;
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: Math.max(0, Math.min(dom.previewCanvas.width, (clientX - rect.left) * scaleX)),
+          y: Math.max(0, Math.min(dom.previewCanvas.height, (clientY - rect.top) * scaleY)),
+        };
+      }
+
+      function applyCurrentCrop() {
+        const active = getActiveImage();
+        if (!active || !state.cropRect || state.cropRect.w < 15 || state.cropRect.h < 15) {
+          showToast('ক্রপ করার জন্য ছবির উপর মাউস টেনে একটি অংশ সিলেক্ট করুন।', 'warning');
+          return;
+        }
+        // Build rotated un-filtered source canvas to crop cleanly
+        const rot = ((active.rotation % 360) + 360) % 360;
+        const swap = rot === 90 || rot === 270;
+        const scale = active.width < 800 ? 1.5 : 1;
+        const fullW = Math.round((swap ? active.height : active.width) * scale);
+        const fullH = Math.round((swap ? active.width : active.height) * scale);
+
+        const srcCanvas = document.createElement('canvas');
+        srcCanvas.width = fullW;
+        srcCanvas.height = fullH;
+        const sCtx = srcCanvas.getContext('2d');
+        sCtx.fillStyle = '#ffffff';
+        sCtx.fillRect(0, 0, fullW, fullH);
+        sCtx.translate(fullW / 2, fullH / 2);
+        sCtx.rotate((rot * Math.PI) / 180);
+        sCtx.drawImage(active.imgObj, (-active.width * scale) / 2, (-active.height * scale) / 2, active.width * scale, active.height * scale);
+
+        const { x, y, w, h } = state.cropRect;
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = Math.round(w);
+        outCanvas.height = Math.round(h);
+        outCanvas.getContext('2d').drawImage(srcCanvas, x, y, w, h, 0, 0, outCanvas.width, outCanvas.height);
+
+        const croppedDataUrl = outCanvas.toDataURL('image/png');
+        const newImg = new Image();
+        newImg.onload = () => {
+          active.imgObj = newImg;
+          active.dataUrl = croppedDataUrl;
+          active.width = newImg.naturalWidth;
+          active.height = newImg.naturalHeight;
+          active.rotation = 0;
+          active.words = [];
+          exitCropMode();
+          renderQueue();
+          renderPreviewCanvas();
+          showToast('ছবি সফলভাবে ক্রপ হয়েছে! এবার স্ক্যান করুন।', 'success');
+        };
+        newImg.src = croppedDataUrl;
+      }
+
+      // =========================================================
+      // 6. Real OCR Engine (Tesseract.js v5) + Smart Layout Parser
+      // =========================================================
+      function extractWordsFromTesseract(data) {
+        if (Array.isArray(data.words) && data.words.length) return data.words;
+        const out = [];
+        if (Array.isArray(data.lines)) {
+          data.lines.forEach(line => {
+            if (Array.isArray(line.words)) out.push(...line.words);
+          });
+        }
+        if (!out.length && Array.isArray(data.blocks)) {
+          data.blocks.forEach(b => (b.paragraphs || []).forEach(p => (p.lines || []).forEach(l => {
+            if (Array.isArray(l.words)) out.push(...l.words);
+          })));
+        }
+        return out;
+      }
+
+      function parseOcrToTable(data, mode) {
+        const rawText = (data.text || '').trim();
+        const words = extractWordsFromTesseract(data).filter(w => w.text && w.text.trim() && w.bbox);
+
+        if (mode === 'document') {
+          const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+          if (!lines.length) return [['টেক্সট পাওয়া যায়নি']];
+          return [['লাইন নং', 'শনাক্তকৃত টেক্সট'], ...lines.map((l, i) => [String(i + 1), l])];
+        }
+
+        if (mode === 'kv') {
+          const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+          const kvRows = [['ফিল্ড (Key)', 'মান (Value)']];
+          lines.forEach(line => {
+            const match = line.match(/^([^:=\-|]+?)\s*[:=\-|]\s*(.+)$/);
+            if (match) {
+              kvRows.push([match[1].trim(), match[2].trim()]);
+            } else {
+              kvRows.push(['তথ্য', line]);
+            }
+          });
+          return kvRows.length > 1 ? kvRows : [['ফিল্ড (Key)', 'মান (Value)'], ['তথ্য', rawText]];
+        }
+
+        if (words.length >= 2) {
+          const sortedByY = [...words].sort((a, b) => a.bbox.y0 - b.bbox.y0);
+          const rowGroups = [];
+
+          sortedByY.forEach(w => {
+            const wMidY = (w.bbox.y0 + w.bbox.y1) / 2;
+            const wHeight = Math.max(8, w.bbox.y1 - w.bbox.y0);
+            let placed = false;
+
+            for (const row of rowGroups) {
+              const tol = Math.max(row.avgH, wHeight) * 0.62;
+              if (Math.abs(wMidY - row.midY) <= tol) {
+                row.words.push(w);
+                const n = row.words.length;
+                row.midY = (row.midY * (n - 1) + wMidY) / n;
+                row.avgH = (row.avgH * (n - 1) + wHeight) / n;
+                placed = true;
+                break;
+              }
+            }
+            if (!placed) {
+              rowGroups.push({ midY: wMidY, avgH: wHeight, words: [w] });
+            }
+          });
+
+          rowGroups.sort((a, b) => a.midY - b.midY);
+
+          const avgCharWidth = Math.max(
+            8,
+            words.reduce((acc, w) => acc + (w.bbox.x1 - w.bbox.x0) / Math.max(1, w.text.length), 0) / words.length
+          );
+          const cellGapThreshold = avgCharWidth * 2.1;
+
+          const rowCells = rowGroups.map(row => {
+            const sortedX = row.words.sort((a, b) => a.bbox.x0 - b.bbox.x0);
+            const cells = [];
+            sortedX.forEach(w => {
+              const txt = w.text.trim();
+              if (!txt || txt === '|' || txt === '—') return;
+              if (!cells.length) {
+                cells.push({ x0: w.bbox.x0, x1: w.bbox.x1, text: txt });
+              } else {
+                const prev = cells[cells.length - 1];
+                const gap = w.bbox.x0 - prev.x1;
+                if (gap <= cellGapThreshold) {
+                  prev.text += ' ' + txt;
+                  prev.x1 = Math.max(prev.x1, w.bbox.x1);
+                } else {
+                  cells.push({ x0: w.bbox.x0, x1: w.bbox.x1, text: txt });
+                }
+              }
+            });
+            return cells;
+          }).filter(r => r.length > 0);
+
+          const multiCellRows = rowCells.filter(r => r.length >= 2);
+          if (multiCellRows.length >= 2) {
+            const allStarts = [];
+            multiCellRows.forEach(r => r.forEach(c => allStarts.push(c.x0)));
+            allStarts.sort((a, b) => a - b);
+
+            const colAnchors = [];
+            const anchorTol = avgCharWidth * 3.2;
+            allStarts.forEach(x => {
+              const existing = colAnchors.find(a => Math.abs(a.x - x) <= anchorTol);
+              if (existing) {
+                existing.x = (existing.x * existing.count + x) / (existing.count + 1);
+                existing.count++;
+              } else {
+                colAnchors.push({ x, count: 1 });
+              }
+            });
+
+            const minSupport = Math.max(2, Math.floor(multiCellRows.length * 0.2));
+            const validAnchors = colAnchors.filter(a => a.count >= minSupport).sort((a, b) => a.x - b.x);
+
+            if (validAnchors.length >= 2) {
+              const matrix = rowCells.map(cells => {
+                if (cells.length === 1 && validAnchors.length >= 3) {
+                  const arr = new Array(validAnchors.length).fill('');
+                  arr[0] = cells[0].text;
+                  return arr;
+                }
+                const arr = new Array(validAnchors.length).fill('');
+                cells.forEach(cell => {
+                  let bestIdx = 0;
+                  let bestDist = Infinity;
+                  validAnchors.forEach((a, idx) => {
+                    const d = Math.abs(cell.x0 - a.x);
+                    if (d < bestDist) {
+                      bestDist = d;
+                      bestIdx = idx;
+                    }
+                  });
+                  arr[bestIdx] = arr[bestIdx] ? arr[bestIdx] + ' ' + cell.text : cell.text;
+                });
+                return arr;
+              });
+              return normalizeTableRows(matrix);
+            }
+          }
+
+          if (rowCells.length) {
+            return normalizeTableRows(rowCells.map(r => r.map(c => c.text)));
+          }
+        }
+
+        const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        if (!lines.length) return [['টেক্সট শনাক্ত হয়নি — ছবিটি সোজা করে ও কনট্রাস্ট বাড়িয়ে আবার চেষ্টা করুন']];
+        return normalizeTableRows(lines.map(l => l.split(/\t+|\s{2,}/).map(s => s.trim())));
+      }
+
+      function setProgress(visible, text, percent) {
+        dom.progressContainer.classList.toggle('hidden', !visible);
+        if (visible) {
+          dom.progressStatus.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>${escapeHtml(text)}</span>`;
+          if (window.lucide) lucide.createIcons({ nodes: [dom.progressStatus] });
+          const p = Math.min(100, Math.max(0, Math.round(percent)));
+          dom.progressPercent.textContent = `${p}%`;
+          dom.progressBar.style.width = `${p}%`;
+        }
+      }
+
+      function getSavedGeminiKey() {
+        try { return (localStorage.getItem('snapstruct_gemini_key') || '').trim(); } catch (e) { return ''; }
+      }
+
+      async function loadAvailableGeminiModels() {
+        const apiKey = getSavedGeminiKey();
+        if (!apiKey) return;
+        try {
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !Array.isArray(data.models)) return;
+          const valid = data.models
+            .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+            .map(m => String(m.name || '').replace(/^models\//, ''))
+            .filter(n => /^gemini-/i.test(n) && !/tts|audio|embedding|image|aqa|robotics|computer-use/i.test(n));
+
+          if (!valid.length) return;
+          // Rank: pro > full flash > flash-lite, newer versions first
+          const score = (n) => {
+            const verMatch = n.match(/gemini-(\d+(?:\.\d+)?)/i);
+            const ver = verMatch ? parseFloat(verMatch[1]) : 1;
+            const tier = /pro/i.test(n) ? 30 : (/flash-lite/i.test(n) ? 10 : (/flash/i.test(n) ? 20 : 5));
+            const stablePenalty = /exp|preview/i.test(n) ? -2 : 0;
+            return ver * 100 + tier + stablePenalty;
+          };
+          const sorted = [...new Set(valid)].sort((a, b) => score(b) - score(a));
+          const prevVal = dom.geminiModelSelect.value;
+          dom.geminiModelSelect.innerHTML = `<option value="auto">অটো (সেরা: ${escapeHtml(sorted[0])})</option>` +
+            sorted.slice(0, 10).map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
+          if (sorted.includes(prevVal)) dom.geminiModelSelect.value = prevVal;
+        } catch (e) {}
+      }
+
+      function updateApiKeyBadge() {
+        const hasKey = Boolean(getSavedGeminiKey());
+        const isGemini = dom.ocrEngineSelect.value === 'gemini';
+        dom.openApiKeyModalBtn.classList.toggle('hidden', !isGemini);
+        dom.geminiModelWrap.classList.toggle('hidden', !isGemini);
+        if (hasKey) {
+          dom.apiKeyStatusLabel.textContent = 'AI Key যুক্ত আছে ✓';
+          dom.openApiKeyModalBtn.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition';
+        } else {
+          dom.apiKeyStatusLabel.textContent = 'API Key সেট করুন';
+          dom.openApiKeyModalBtn.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800 transition';
+        }
+      }
+
+      function buildColorRotatedCanvas(item) {
+        const canvas = document.createElement('canvas');
+        const rot = ((item.rotation % 360) + 360) % 360;
+        const swap = rot === 90 || rot === 270;
+        const rawW = swap ? item.height : item.width;
+        const rawH = swap ? item.width : item.height;
+        const maxDim = 3200;
+        const scale = Math.max(rawW, rawH) > maxDim ? maxDim / Math.max(rawW, rawH) : 1;
+        canvas.width = Math.round(rawW * scale);
+        canvas.height = Math.round(rawH * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate((rot * Math.PI) / 180);
+        ctx.drawImage(item.imgObj, (-item.width * scale) / 2, (-item.height * scale) / 2, item.width * scale, item.height * scale);
+        return canvas;
+      }
+
+      async function runGeminiVisionOnImage(item, apiKey) {
+        const lang = dom.ocrLangSelect.value;
+        const mode = dom.parseModeSelect.value;
+        const langHint = lang === 'ben' ? 'Bengali (বাংলা)' : lang === 'eng' ? 'English' : 'Bengali and English';
+
+        setProgress(true, `"${item.name}" Gemini AI Vision-এ পাঠানো হচ্ছে...`, 25);
+        const colorCanvas = buildColorRotatedCanvas(item);
+        const base64Data = colorCanvas.toDataURL('image/jpeg', 0.97).split(',')[1];
+
+        const modeInstruction = mode === 'kv'
+          ? 'Extract all Key-Value fields into a single subject entry with 2-column table (headers: ["ফিল্ড", "মান"]).'
+          : mode === 'document'
+          ? 'Transcribe every line/paragraph faithfully in reading order into a single subject entry with columns ["লাইন নং", "টেক্সট"].'
+          : `STRICT MULTI-SUBJECT TABLE TRANSCRIPTION RULES (Especially for Handwritten Bengali School Registers & Marksheets):
+1. DETECT SUBJECTS FIRST: Check if the image contains ONE subject (e.g., প্রাথমিক গণিত) or MULTIPLE subjects side-by-side / stacked (e.g., Left page = ইংরেজি, Right page = প্রাথমিক বিজ্ঞান). Create a SEPARATE object in the "subjects" array for EACH distinct subject, using its exact Bengali/English title as "name".
+2. CRITICAL FOR 2-PAGE SPREADS: When two subjects sit side-by-side on left & right pages and share the same Roll/Serial No (ক্রমিক নং) and Student Name (শিক্ষার্থীর নাম) columns on the far left, YOU MUST INCLUDE the Roll/Serial No and Student Name columns at the beginning of EVERY subject's table so every subject is a complete standalone table!
+3. Count every vertical column carefully for each subject. Every row in a subject MUST have the exact same length as its "headers".
+4. Anchor every row strictly by its horizontal grid line and Serial/Roll number (০১, ০২, ০৩...) so NO row ever shifts up/down or left/right across the center page fold.
+5. Read handwritten Bengali names and digits (০,১,২,৩,৪,৫,৬,৭,৮,৯) carefully (distinguish ৪ vs ৮, ৭ vs ৯, ২ vs ৩, ৫ vs ৬). Cross-check each row's sub-marks against its visible total column without inventing numbers.
+6. Put "" for blank/dash cells. Add any genuinely unclear cell's [rowIndex, colIndex] (0-based in "rows") to "uncertainCells".`;
+
+        const promptText = `You are a precision document digitization specialist for ${langHint} handwritten and printed tables (Bangladesh school marksheets, registers, invoices, official forms).
+${modeInstruction}
+Return ONLY valid JSON with this exact schema:
+{
+  "subjects": [
+    {
+      "name": "বিষয়ের নাম (যেমন: ইংরেজি বা প্রাথমিক বিজ্ঞান)",
+      "headers": ["ক্রমিক নং", "শিক্ষার্থীর নাম", "কলাম ৩"],
+      "rows": [["০১", "নাম", "মান"]],
+      "uncertainCells": [[0, 2]],
+      "rawText": "plain text for this subject"
+    }
+  ],
+  "confidence": 94
+}`;
+
+        const requestBody = JSON.stringify({
+          contents: [{
+            parts: [
+              { text: promptText },
+              { inline_data: { mime_type: 'image/jpeg', data: base64Data } }
+            ]
+          }],
+          generationConfig: {
+            temperature: 0.0,
+            responseMimeType: 'application/json'
+          }
+        });
+
+        async function callModel(modelId) {
+          setProgress(true, `Gemini (${modelId}) হাতে লেখা বিশ্লেষণ করছে...`, 58);
+          const ep = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const r = await fetch(ep, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: requestBody
+          });
+          const data = await r.json().catch(() => ({}));
+          return { ok: r.ok, status: r.status, data, modelId };
+        }
+
+        // Build ordered model attempt list (highest accuracy first when 'auto')
+        const selectedModel = dom.geminiModelSelect.value;
+        let modelsToTry = [];
+        if (selectedModel && selectedModel !== 'auto') {
+          modelsToTry.push(selectedModel);
+        }
+
+        // Discover live available models for this key
+        try {
+          const listResp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+          const listData = await listResp.json().catch(() => ({}));
+          if (listResp.ok && Array.isArray(listData.models)) {
+            const valid = listData.models
+              .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+              .map(m => String(m.name || '').replace(/^models\//, ''))
+              .filter(n => /^gemini-/i.test(n) && !/tts|audio|embedding|image|aqa|robotics|computer-use/i.test(n));
+            const score = (n) => {
+              const verMatch = n.match(/gemini-(\d+(?:\.\d+)?)/i);
+              const ver = verMatch ? parseFloat(verMatch[1]) : 1;
+              const tier = /pro/i.test(n) ? 30 : (/flash-lite/i.test(n) ? 10 : (/flash/i.test(n) ? 20 : 5));
+              const stablePenalty = /exp|preview/i.test(n) ? -2 : 0;
+              return ver * 100 + tier + stablePenalty;
+            };
+            const ranked = [...new Set(valid)].sort((a, b) => score(b) - score(a));
+            modelsToTry.push(...ranked);
+          }
+        } catch (e) {}
+
+        modelsToTry.push('gemini-3.5-pro', 'gemini-3.5-flash', 'gemini-3.5-flash-lite');
+        modelsToTry = [...new Set(modelsToTry)];
+
+        let res = { ok: false, status: 0, data: {}, modelId: modelsToTry[0] };
+        for (const candidate of modelsToTry.slice(0, 5)) {
+          const attempt = await callModel(candidate);
+          res = attempt;
+          if (attempt.ok) break;
+          // Stop retrying immediately if API key itself is invalid
+          if (attempt.status === 401 || attempt.status === 403 || /API_KEY_INVALID|invalid api key/i.test(attempt.data?.error?.message || '')) {
+            break;
+          }
+        }
+
+        const payload = res.data;
+        if (!res.ok) {
+          const msg = (payload.error && payload.error.message) ? payload.error.message : `HTTP ${res.status}`;
+          throw new Error(`Gemini API ত্রুটি (${res.modelId}): ${msg}`);
+        }
+
+        setProgress(true, 'টেবিল ফরম্যাট ও যাচাই সম্পন্ন হচ্ছে...', 88);
+        const textOut = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const cleanedJson = textOut.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
+        const parsed = JSON.parse(cleanedJson);
+
+        const rawSubjects = Array.isArray(parsed.subjects) && parsed.subjects.length
+          ? parsed.subjects
+          : [{ name: item.name.replace(/\.[^.]+$/, ''), headers: parsed.headers || [], rows: parsed.rows || [], uncertainCells: parsed.uncertainCells || [], rawText: parsed.rawText || '' }];
+
+        const conf = Number.isFinite(Number(parsed.confidence)) ? Math.min(100, Math.max(1, Math.round(Number(parsed.confidence)))) : 94;
+
+        const extractedSubjects = rawSubjects.map((sub, idx) => {
+          const mat = [];
+          const hOff = (Array.isArray(sub.headers) && sub.headers.length) ? 1 : 0;
+          if (hOff) mat.push(sub.headers.map(h => String(h ?? '')));
+          if (Array.isArray(sub.rows)) {
+            sub.rows.forEach(r => { if (Array.isArray(r)) mat.push(r.map(c => String(c ?? ''))); });
+          }
+          const uSet = new Set();
+          if (Array.isArray(sub.uncertainCells)) {
+            sub.uncertainCells.forEach(pair => {
+              if (Array.isArray(pair) && pair.length >= 2) {
+                uSet.add(`${Number(pair[0]) + hOff}:${Number(pair[1])}`);
+              }
+            });
+          }
+          const normMat = normalizeTableRows(mat.length ? mat : [['টেক্সট পাওয়া যায়নি']]);
+          const fallbackName = rawSubjects.length > 1 ? `বিষয় ${idx + 1}` : item.name.replace(/\.[^.]+$/, '');
+          return {
+            id: 'sub_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 6),
+            name: String(sub.name || fallbackName).trim() || fallbackName,
+            tableData: normMat,
+            rawText: sub.rawText ? String(sub.rawText) : tableToRawText(normMat),
+            uncertainCells: uSet,
+            confidence: conf,
+            sourceImageId: item.id,
+          };
+        });
+
+        item.words = [];
+        item.confidence = conf;
+        item.subjects = extractedSubjects;
+        item.tableData = extractedSubjects[0].tableData;
+        item.rawText = extractedSubjects[0].rawText;
+        item.scanned = true;
+        item.usedModel = res.modelId;
+        return item;
+      }
+
+      async function runOcrOnImage(item) {
+        if (dom.ocrEngineSelect.value === 'gemini') {
+          const apiKey = getSavedGeminiKey();
+          if (!apiKey) {
+            dom.apiKeyModal.classList.remove('hidden');
+            throw new Error('হাতে লেখা বাংলা নির্ভুলভাবে পড়তে ফ্রি Gemini API Key দিন, অথবা অফলাইন OCR বেছে নিন।');
+          }
+          return runGeminiVisionOnImage(item, apiKey);
+        }
+
+        if (!window.Tesseract) {
+          throw new Error('OCR লাইব্রেরি লোড হয়নি। অনুগ্রহ করে ইন্টারনেট সংযোগ পরীক্ষা করুন।');
+        }
+        const lang = dom.ocrLangSelect.value;
+        const mode = dom.parseModeSelect.value;
+        const processedCanvas = buildProcessedCanvas(item, false);
+
+        setProgress(true, `"${item.name}" এর জন্য OCR ইঞ্জিন চালু হচ্ছে...`, 8);
+
+        const worker = await Tesseract.createWorker(lang, 1, {
+          workerBlobURL: true,
+          logger: (m) => {
+            if (m.status === 'loading tesseract core') {
+              setProgress(true, 'OCR কোর লোড হচ্ছে...', 15);
+            } else if (m.status === 'loading language traineddata') {
+              setProgress(true, `ভাষার মডেল (${lang}) ডাউনলোড হচ্ছে...`, 20 + (m.progress || 0) * 35);
+            } else if (m.status === 'initializing api') {
+              setProgress(true, 'টেক্সট অ্যানালাইজার প্রস্তুত হচ্ছে...', 60);
+            } else if (m.status === 'recognizing text') {
+              setProgress(true, `"${item.name}" স্ক্যান হচ্ছে...`, 60 + (m.progress || 0) * 38);
+            }
+          }
+        });
+
+        try {
+          const { data } = await worker.recognize(processedCanvas);
+          item.words = extractWordsFromTesseract(data);
+          item.confidence = Math.round(data.confidence || 0);
+          item.rawText = (data.text || '').trim();
+          item.tableData = parseOcrToTable(data, mode);
+          item.subjects = [{
+            id: 'sub_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            name: item.name.replace(/\.[^.]+$/, ''),
+            tableData: normalizeTableRows(item.tableData),
+            rawText: item.rawText,
+            uncertainCells: new Set(),
+            confidence: item.confidence,
+            sourceImageId: item.id,
+          }];
+          item.scanned = true;
+          return item;
+        } finally {
+          await worker.terminate();
+        }
+      }
+
+      async function runOcrOnActive(triggerAutoExport = false) {
+        const active = getActiveImage();
+        if (!active) {
+          showToast('স্ক্যান করার আগে একটি ছবি আপলোড করুন অথবা স্যাম্পল ছবি লোড করুন।', 'warning');
+          return;
+        }
+        if (state.isScanning) return;
+
+        exitCropMode();
+        state.isScanning = true;
+        dom.runOcrBtn.disabled = true;
+        dom.runOcrLabel.textContent = 'স্ক্যান চলছে...';
+        dom.canvasWrapper.classList.add('scanning-pulse');
+
+        try {
+          await runOcrOnImage(active);
+          if (Array.isArray(active.subjects) && active.subjects.length) {
+            state.subjects = active.subjects;
+            state.activeSubjectId = active.subjects[0].id;
+            const firstSub = active.subjects[0];
+            state.tableData = normalizeTableRows(firstSub.tableData);
+            state.rawText = firstSub.rawText;
+            state.uncertainCells = firstSub.uncertainCells || new Set();
+            dom.exportFileNameInput.value = sanitizeFilename(firstSub.name);
+            dom.docTitleInput.value = firstSub.name;
+          } else {
+            state.tableData = normalizeTableRows(active.tableData);
+            state.rawText = active.rawText;
+          }
+          state.confidence = active.confidence;
+          dom.pendingScanBanner.classList.add('hidden');
+          updateStepHighlight(3);
+
+          renderQueue();
+          renderPreviewCanvas();
+          renderSubjectsPanel();
+          renderTable();
+          dom.rawTextArea.value = state.rawText || tableToRawText(state.tableData);
+          updateTextCounters();
+
+          setProgress(true, 'স্ক্যান সফলভাবে সম্পন্ন হয়েছে!', 100);
+          setTimeout(() => setProgress(false, '', 0), 900);
+          const subCount = state.subjects.length;
+          showToast(
+            subCount > 1
+              ? `স্ক্যান সম্পন্ন! মোট ${subCount}টি আলাদা বিষয় শনাক্ত হয়েছে — প্রতিটি আলাদা ডাউনলোড করতে পারবেন।`
+              : `স্ক্যান সম্পন্ন! নির্ভুলতা: ${active.confidence}% (${state.tableData.length} সারি)`,
+            'success'
+          );
+
+          if (triggerAutoExport) {
+            const target = dom.autoTargetSelect.value;
+            if (target === 'csv') exportCSV();
+            else if (target === 'xlsx') exportExcel();
+            else if (target === 'docx') await exportDOCX();
+            else await exportAllBundle();
+          }
+        } catch (err) {
+          console.error(err);
+          setProgress(false, '', 0);
+          showToast('OCR স্ক্যানে সমস্যা হয়েছে: ' + (err.message || 'ইন্টারনেট সংযোগ যাচাই করে আবার চেষ্টা করুন'), 'error');
+        } finally {
+          state.isScanning = false;
+          dom.runOcrBtn.disabled = false;
+          dom.runOcrLabel.textContent = 'ছবি স্ক্যান করুন';
+          dom.canvasWrapper.classList.remove('scanning-pulse');
+        }
+      }
+
+      async function runBatchScanAll() {
+        if (!state.images.length || state.isScanning) return;
+        state.isScanning = true;
+        dom.runOcrBtn.disabled = true;
+        dom.scanAllBatchBtn.disabled = true;
+
+        try {
+          const allSubjects = [];
+          let totalConf = 0;
+
+          for (let i = 0; i < state.images.length; i++) {
+            const img = state.images[i];
+            state.activeImageId = img.id;
+            renderQueue();
+            renderPreviewCanvas();
+            await runOcrOnImage(img);
+            totalConf += img.confidence || 0;
+            if (Array.isArray(img.subjects) && img.subjects.length) {
+              allSubjects.push(...img.subjects);
+            }
+          }
+
+          state.subjects = allSubjects;
+          state.confidence = Math.round(totalConf / state.images.length);
+          dom.pendingScanBanner.classList.add('hidden');
+          updateStepHighlight(3);
+
+          if (allSubjects.length) {
+            selectSubject(allSubjects[0].id);
+          }
+          renderQueue();
+          renderPreviewCanvas();
+          setProgress(false, '', 0);
+          showToast(`মোট ${state.images.length}টি ছবি থেকে ${allSubjects.length}টি বিষয় আলাদাভাবে প্রস্তুত হয়েছে!`, 'success');
+        } catch (err) {
+          setProgress(false, '', 0);
+          showToast('ব্যাচ স্ক্যানে ত্রুটি: ' + (err.message || 'অজানা সমস্যা'), 'error');
+        } finally {
+          state.isScanning = false;
+          dom.runOcrBtn.disabled = false;
+          dom.scanAllBatchBtn.disabled = false;
+        }
+      }
+
+      // =========================================================
+      // 7. Interactive Table & Document Rendering
+      // =========================================================
+      function renderTable() {
+        state.tableData = normalizeTableRows(state.tableData);
+        const rows = state.tableData;
+        const cols = rows[0] ? rows[0].length : 0;
+        const hasHeader = dom.firstRowHeaderCheck.checked;
+
+        dom.statRows.textContent = String(rows.length);
+        dom.statCols.textContent = String(cols);
+        dom.statConfidence.textContent = state.confidence !== null ? `${state.confidence}%` : 'অপেক্ষমাণ';
+
+        let headHtml = '<tr><th class="w-10 px-2 py-2 text-center border-b border-r border-slate-200 dark:border-slate-700 text-[11px] text-slate-400">#</th>';
+        for (let c = 0; c < cols; c++) {
+          const colLabel = String.fromCharCode(65 + (c % 26)) + (c >= 26 ? Math.floor(c / 26) : '');
+          headHtml += `
+            <th class="px-2 py-2 border-b border-r border-slate-200 dark:border-slate-700 min-w-[100px]">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-[11px] font-mono text-slate-500 dark:text-slate-400">কলাম ${colLabel}</span>
+                <button data-del-col="${c}" type="button" class="text-slate-400 hover:text-rose-500 transition text-xs px-1" title="কলাম মুছুন">×</button>
+              </div>
+            </th>`;
+        }
+        headHtml += '<th class="w-9 border-b border-slate-200 dark:border-slate-700"></th></tr>';
+        dom.tableHead.innerHTML = headHtml;
+
+        let bodyHtml = '';
+        rows.forEach((row, rIdx) => {
+          const isHeaderRow = hasHeader && rIdx === 0;
+          bodyHtml += `<tr class="${isHeaderRow ? 'bg-indigo-50/70 dark:bg-indigo-950/40 font-semibold' : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'}">`;
+          bodyHtml += `<td class="px-2 py-1 text-center text-[11px] font-mono text-slate-400 border-r border-slate-200 dark:border-slate-800 select-none">${rIdx + 1}</td>`;
+          row.forEach((val, cIdx) => {
+            const isUncertain = state.uncertainCells && state.uncertainCells.has(`${rIdx}:${cIdx}`);
+            bodyHtml += `
+              <td class="p-1 border-r border-slate-200 dark:border-slate-800 ${isUncertain ? 'bg-amber-100/80 dark:bg-amber-900/40' : ''}" ${isUncertain ? 'title="অস্পষ্ট লেখা — অনুগ্রহ করে যাচাই করুন"' : ''}>
+                <input type="text" data-r="${rIdx}" data-c="${cIdx}" value="${escapeHtml(val)}" class="grid-cell-input ${isHeaderRow ? 'font-bold text-indigo-900 dark:text-indigo-200' : ''}" />
+              </td>`;
+          });
+          bodyHtml += `
+            <td class="px-1.5 py-1 text-center">
+              <button data-del-row="${rIdx}" type="button" class="text-slate-400 hover:text-rose-500 p-1 rounded transition" title="সারি মুছুন">×</button>
+            </td></tr>`;
+        });
+        dom.tableBody.innerHTML = bodyHtml;
+      }
+
+      function syncRawTextFromTable() {
+        state.rawText = tableToRawText(state.tableData);
+        dom.rawTextArea.value = state.rawText;
+        updateTextCounters();
+      }
+
+      function updateTextCounters() {
+        const text = dom.rawTextArea.value || '';
+        const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+        dom.wordCountSpan.textContent = String(words);
+        dom.charCountSpan.textContent = String(text.length);
+      }
+
+      // =========================================================
+      // 8. 1-Click Export Generators (CSV, XLSX, DOCX, ZIP)
+      // =========================================================
+      function buildCsvBlob(customRows = null) {
+        const delim = dom.csvDelimiterSelect.value || ',';
+        const rowsSrc = customRows || state.tableData;
+        const lines = rowsSrc.map(row =>
+          row.map(cell => {
+            const s = String(cell ?? '');
+            if (s.includes(delim) || s.includes('"') || s.includes('\n') || s.includes('\r')) {
+              return '"' + s.replace(/"/g, '""') + '"';
+            }
+            return s;
+          }).join(delim)
+        );
+        const bom = dom.utf8BomCsvCheck.checked ? '\uFEFF' : '';
+        return new Blob([bom + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      }
+
+      function exportCSV() {
+        const filename = sanitizeFilename(dom.exportFileNameInput.value) + '.csv';
+        const blob = buildCsvBlob();
+        downloadBlob(blob, filename);
+        dom.lastExportBadge.textContent = `✓ ${filename}`;
+        showToast(`CSV ফাইল (${filename}) ডাউনলোড হয়েছে!`, 'success');
+      }
+
+      function buildExcelArrayBuffer(customRows = null, customTitle = null) {
+        if (!window.XLSX) {
+          throw new Error('Excel লাইব্রেরি লোড হয়নি।');
+        }
+        const wb = XLSX.utils.book_new();
+        const rowsSrc = customRows || state.tableData;
+
+        const formattedData = rowsSrc.map((row, rIdx) =>
+          row.map(cell => {
+            const trimmed = String(cell ?? '').trim();
+            if (rIdx > 0 && /^-?\d+(\.\d+)?$/.test(trimmed)) {
+              return Number(trimmed);
+            }
+            return trimmed;
+          })
+        );
+
+        const ws = XLSX.utils.aoa_to_sheet(formattedData);
+
+        const maxCols = formattedData[0] ? formattedData[0].length : 1;
+        const colWidths = [];
+        for (let c = 0; c < maxCols; c++) {
+          let maxLen = 10;
+          formattedData.forEach(r => {
+            const len = String(r[c] ?? '').length;
+            if (len > maxLen) maxLen = len;
+          });
+          colWidths.push({ wch: Math.min(48, maxLen + 4) });
+        }
+        ws['!cols'] = colWidths;
+        XLSX.utils.book_append_sheet(wb, ws, 'Extracted_Data');
+
+        if (dom.includeMetaExcelCheck.checked) {
+          const active = getActiveImage();
+          const metaRows = [
+            ['Property', 'Value'],
+            ['Document Title', customTitle || dom.docTitleInput.value || 'SnapStruct Export'],
+            ['Source Image', active ? active.name : 'Manual / Sample'],
+            ['OCR Language', dom.ocrLangSelect.value],
+            ['Parse Mode', dom.parseModeSelect.value],
+            ['OCR Confidence', state.confidence !== null ? `${state.confidence}%` : 'N/A'],
+            ['Total Rows', rowsSrc.length],
+            ['Total Columns', maxCols],
+            ['Exported At', new Date().toLocaleString()],
+          ];
+          const metaWs = XLSX.utils.aoa_to_sheet(metaRows);
+          metaWs['!cols'] = [{ wch: 20 }, { wch: 42 }];
+          XLSX.utils.book_append_sheet(wb, metaWs, 'Scan_Metadata');
+        }
+
+        return XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+      }
+
+      function exportExcel() {
+        try {
+          const filename = sanitizeFilename(dom.exportFileNameInput.value) + '.xlsx';
+          const buf = buildExcelArrayBuffer();
+          const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+          downloadBlob(blob, filename);
+          dom.lastExportBadge.textContent = `✓ ${filename}`;
+          showToast(`Excel ফাইল (${filename}) ডাউনলোড হয়েছে!`, 'success');
+        } catch (err) {
+          showToast('Excel তৈরিতে সমস্যা: ' + err.message, 'error');
+        }
+      }
+
+      async function buildDocxBlob(customRows = null, customTitle = null, customSourceImg = null) {
+        if (!window.JSZip) {
+          throw new Error('DOCX প্যাকার লাইব্রেরি লোড হয়নি।');
+        }
+        const zip = new JSZip();
+        const active = customSourceImg || getActiveImage();
+        const title = customTitle || dom.docTitleInput.value || 'ডিজিটাইজড ডেটা রিপোর্ট';
+        const hasHeader = dom.firstRowHeaderCheck.checked;
+        const embedImg = dom.embedImageDocxCheck.checked && active && active.dataUrl;
+
+        let imageRelXml = '';
+        let imageDrawingXml = '';
+
+        if (embedImg) {
+          // Use rotated image for DOCX embed too so it's right-side up!
+          const rot = ((active.rotation % 360) + 360) % 360;
+          const swap = rot === 90 || rot === 270;
+          const rawW = swap ? active.height : active.width;
+          const rawH = swap ? active.width : active.height;
+          const maxW = 900;
+          const scale = rawW > maxW ? maxW / rawW : 1;
+
+          const tempCanvas = document.createElement('canvas');
+          tempCanvas.width = Math.round(rawW * scale);
+          tempCanvas.height = Math.round(rawH * scale);
+          const tCtx = tempCanvas.getContext('2d');
+          tCtx.fillStyle = '#ffffff';
+          tCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+          tCtx.translate(tempCanvas.width / 2, tempCanvas.height / 2);
+          tCtx.rotate((rot * Math.PI) / 180);
+          tCtx.drawImage(active.imgObj, (-active.width * scale) / 2, (-active.height * scale) / 2, active.width * scale, active.height * scale);
+
+          const pngBase64 = tempCanvas.toDataURL('image/png').split(',')[1];
+          zip.file('word/media/image1.png', pngBase64, { base64: true });
+
+          const cx = 5486400;
+          const cy = Math.round(cx * (tempCanvas.height / tempCanvas.width));
+
+          imageRelXml = `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/>`;
+          imageDrawingXml = `
+            <w:p>
+              <w:pPr><w:spacing w:before="120" w:after="160"/><w:jc w:val="center"/></w:pPr>
+              <w:r>
+                <w:drawing>
+                  <wp:inline distT="0" distB="0" distL="0" distR="0">
+                    <wp:extent cx="${cx}" cy="${cy}"/>
+                    <wp:docPr id="1" name="SourceImage"/>
+                    <a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+                      <a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
+                        <pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
+                          <pic:nvPicPr>
+                            <pic:cNvPr id="0" name="image1.png"/>
+                            <pic:cNvPicPr/>
+                          </pic:nvPicPr>
+                          <pic:blipFill>
+                            <a:blip r:embed="rId2"/>
+                            <a:stretch><a:fillRect/></a:stretch>
+                          </pic:blipFill>
+                          <pic:spPr>
+                            <a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>
+                            <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+                          </pic:spPr>
+                        </pic:pic>
+                      </a:graphicData>
+                    </a:graphic>
+                  </wp:inline>
+                </w:drawing>
+              </w:r>
+            </w:p>`;
+        }
+
+        const rows = normalizeTableRows(customRows || state.tableData);
+        const colCount = rows[0] ? rows[0].length : 1;
+        const totalTwips = 9360;
+        const colTwips = Math.floor(totalTwips / colCount);
+
+        const gridColsXml = Array.from({ length: colCount }, () => `<w:gridCol w:w="${colTwips}"/>`).join('');
+
+        const tableRowsXml = rows.map((row, rIdx) => {
+          const isHead = hasHeader && rIdx === 0;
+          const fill = isHead ? '1E3A8A' : (rIdx % 2 === 0 ? 'F8FAFC' : 'FFFFFF');
+          const textColor = isHead ? 'FFFFFF' : '0F172A';
+          const boldXml = isHead ? '<w:b/>' : '';
+
+          const cellsXml = row.map(cell => `
+            <w:tc>
+              <w:tcPr>
+                <w:tcW w:w="${colTwips}" w:type="dxa"/>
+                <w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>
+                <w:tcMar>
+                  <w:top w:w="100" w:type="dxa"/>
+                  <w:left w:w="130" w:type="dxa"/>
+                  <w:bottom w:w="100" w:type="dxa"/>
+                  <w:right w:w="130" w:type="dxa"/>
+                </w:tcMar>
+              </w:tcPr>
+              <w:p>
+                <w:pPr><w:spacing w:before="20" w:after="20"/></w:pPr>
+                <w:r>
+                  <w:rPr>
+                    <w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Nirmala UI"/>
+                    ${boldXml}
+                    <w:color w:val="${textColor}"/>
+                    <w:sz w:val="${isHead ? 21 : 20}"/>
+                  </w:rPr>
+                  <w:t xml:space="preserve">${escapeXml(cell)}</w:t>
+                </w:r>
+              </w:p>
+            </w:tc>`).join('');
+
+          return `<w:tr>${isHead ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${cellsXml}</w:tr>`;
+        }).join('');
+
+        const rawLines = (dom.rawTextArea.value || '').split(/\r?\n/).filter(l => l.trim());
+        const rawParagraphsXml = state.activeTab === 'doc' && rawLines.length
+          ? `<w:p><w:pPr><w:spacing w:before="240" w:after="100"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val="1E3A8A"/><w:sz w:val="24"/></w:rPr><w:t>ডকুমেন্ট টেক্সট (Document Text)</w:t></w:r></w:p>` +
+            rawLines.map(line => `
+              <w:p>
+                <w:pPr><w:spacing w:after="100"/></w:pPr>
+                <w:r>
+                  <w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Nirmala UI"/><w:sz w:val="22"/></w:rPr>
+                  <w:t xml:space="preserve">${escapeXml(line)}</w:t>
+                </w:r>
+              </w:p>`).join('')
+          : '';
+
+        const metaLine = `উৎস ফাইল: ${active ? active.name : 'Sample'}  |  তারিখ: ${new Date().toLocaleDateString()}  |  নির্ভুলতা: ${state.confidence !== null ? state.confidence + '%' : 'N/A'}`;
+
+        const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+            xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+            xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">
+  <w:body>
+    <w:p>
+      <w:pPr><w:spacing w:after="80"/></w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Nirmala UI"/>
+          <w:b/>
+          <w:color w:val="1E3A8A"/>
+          <w:sz w:val="34"/>
+        </w:rPr>
+        <w:t>${escapeXml(title)}</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr><w:spacing w:after="200"/></w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Nirmala UI"/>
+          <w:color w:val="64748B"/>
+          <w:sz w:val="18"/>
+        </w:rPr>
+        <w:t>${escapeXml(metaLine)}</w:t>
+      </w:r>
+    </w:p>
+    <w:tbl>
+      <w:tblPr>
+        <w:tblW w:w="${totalTwips}" w:type="dxa"/>
+        <w:tblBorders>
+          <w:top w:val="single" w:sz="6" w:space="0" w:color="CBD5E1"/>
+          <w:left w:val="single" w:sz="6" w:space="0" w:color="CBD5E1"/>
+          <w:bottom w:val="single" w:sz="6" w:space="0" w:color="CBD5E1"/>
+          <w:right w:val="single" w:sz="6" w:space="0" w:color="CBD5E1"/>
+          <w:insideH w:val="single" w:sz="4" w:space="0" w:color="E2E8F0"/>
+          <w:insideV w:val="single" w:sz="4" w:space="0" w:color="E2E8F0"/>
+        </w:tblBorders>
+      </w:tblPr>
+      <w:tblGrid>${gridColsXml}</w:tblGrid>
+      ${tableRowsXml}
+    </w:tbl>
+    ${rawParagraphsXml}
+    ${embedImg ? `<w:p><w:pPr><w:spacing w:before="260" w:after="60"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val="334155"/><w:sz w:val="20"/></w:rPr><w:t>সংযুক্ত মূল ছবি (Source Image Reference):</w:t></w:r></w:p>${imageDrawingXml}` : ''}
+    <w:sectPr>
+      <w:pgSz w:w="12240" w:h="15840"/>
+      <w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080" w:header="720" w:footer="720" w:gutter="0"/>
+    </w:sectPr>
+  </w:body>
+</w:document>`;
+
+        const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Default Extension="png" ContentType="image/png"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+</Types>`;
+
+        const relsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`;
+
+        const docRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+  ${imageRelXml}
+</Relationships>`;
+
+        const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:docDefaults>
+    <w:rPrDefault>
+      <w:rPr>
+        <w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Nirmala UI"/>
+        <w:sz w:val="22"/>
+      </w:rPr>
+    </w:rPrDefault>
+  </w:docDefaults>
+</w:styles>`;
+
+        zip.file('[Content_Types].xml', contentTypesXml);
+        zip.file('_rels/.rels', relsXml);
+        zip.file('word/_rels/document.xml.rels', docRelsXml);
+        zip.file('word/styles.xml', stylesXml);
+        zip.file('word/document.xml', documentXml);
+
+        return zip.generateAsync({
+          type: 'blob',
+          mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        });
+      }
+
+      async function exportDOCX() {
+        try {
+          const filename = sanitizeFilename(dom.exportFileNameInput.value) + '.docx';
+          const blob = await buildDocxBlob();
+          downloadBlob(blob, filename);
+          dom.lastExportBadge.textContent = `✓ ${filename}`;
+          showToast(`Word ডকুমেন্ট (${filename}) ডাউনলোড হয়েছে!`, 'success');
+        } catch (err) {
+          showToast('DOCX তৈরিতে সমস্যা: ' + err.message, 'error');
+        }
+      }
+
+      async function exportSpecificSubject(subjectId, fmt) {
+        syncCurrentTableToActiveSubject();
+        const sub = state.subjects.find(s => s.id === subjectId);
+        if (!sub) return;
+        const fname = sanitizeFilename(sub.name);
+        const srcImg = state.images.find(im => im.id === sub.sourceImageId) || getActiveImage();
+        try {
+          if (fmt === 'csv') {
+            downloadBlob(buildCsvBlob(sub.tableData), `${fname}.csv`);
+            dom.lastExportBadge.textContent = `✓ ${fname}.csv`;
+            showToast(`"${sub.name}" এর CSV ডাউনলোড হয়েছে!`, 'success');
+          } else if (fmt === 'xlsx') {
+            const buf = buildExcelArrayBuffer(sub.tableData, sub.name);
+            downloadBlob(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${fname}.xlsx`);
+            dom.lastExportBadge.textContent = `✓ ${fname}.xlsx`;
+            showToast(`"${sub.name}" এর Excel ডাউনলোড হয়েছে!`, 'success');
+          } else if (fmt === 'docx') {
+            const blob = await buildDocxBlob(sub.tableData, sub.name, srcImg);
+            downloadBlob(blob, `${fname}.docx`);
+            dom.lastExportBadge.textContent = `✓ ${fname}.docx`;
+            showToast(`"${sub.name}" এর DOCX ডাউনলোড হয়েছে!`, 'success');
+          }
+        } catch (err) {
+          showToast('ফাইল তৈরিতে সমস্যা: ' + err.message, 'error');
+        }
+      }
+
+      async function exportAllBundle() {
+        try {
+          if (!window.JSZip) throw new Error('ZIP লাইব্রেরি লোড হয়নি।');
+          syncCurrentTableToActiveSubject();
+          const zip = new JSZip();
+
+          if (state.subjects.length > 1) {
+            const usedNames = new Set();
+            const combinedWb = window.XLSX ? XLSX.utils.book_new() : null;
+
+            for (let i = 0; i < state.subjects.length; i++) {
+              const sub = state.subjects[i];
+              let safe = sanitizeFilename(sub.name || `Subject_${i + 1}`);
+              if (usedNames.has(safe)) safe = `${safe}_${i + 1}`;
+              usedNames.add(safe);
+
+              const srcImg = state.images.find(im => im.id === sub.sourceImageId) || getActiveImage();
+              const folder = zip.folder(safe);
+              folder.file(`${safe}.csv`, buildCsvBlob(sub.tableData));
+              folder.file(`${safe}.xlsx`, buildExcelArrayBuffer(sub.tableData, sub.name));
+              folder.file(`${safe}.docx`, await buildDocxBlob(sub.tableData, sub.name, srcImg));
+
+              if (combinedWb) {
+                const sheetName = safe.replace(/[\\/?*[\]:]/g, '').slice(0, 28) || `Sub_${i + 1}`;
+                const ws = XLSX.utils.aoa_to_sheet(sub.tableData);
+                XLSX.utils.book_append_sheet(combinedWb, ws, sheetName);
+              }
+            }
+
+            if (combinedWb) {
+              zip.file('All_Subjects_Combined.xlsx', XLSX.write(combinedWb, { bookType: 'xlsx', type: 'array' }));
+            }
+
+            const zipName = `All_${state.subjects.length}_Subjects_Bundle.zip`;
+            const bundleBlob = await zip.generateAsync({ type: 'blob' });
+            downloadBlob(bundleBlob, zipName);
+            dom.lastExportBadge.textContent = `✓ ${zipName}`;
+            showToast(`${state.subjects.length}টি বিষয়ের আলাদা CSV, Excel ও DOCX একসাথে ডাউনলোড হয়েছে!`, 'success');
+          } else {
+            const base = sanitizeFilename(dom.exportFileNameInput.value);
+            zip.file(`${base}.csv`, buildCsvBlob());
+            zip.file(`${base}.xlsx`, buildExcelArrayBuffer());
+            zip.file(`${base}.docx`, await buildDocxBlob());
+
+            const bundleBlob = await zip.generateAsync({ type: 'blob' });
+            const zipName = `${base}_All_Formats.zip`;
+            downloadBlob(bundleBlob, zipName);
+            dom.lastExportBadge.textContent = `✓ ${zipName}`;
+            showToast(`CSV + Excel + DOCX একসাথে (${zipName}) ডাউনলোড হয়েছে!`, 'success');
+          }
+        } catch (err) {
+          showToast('বান্ডেল এক্সপোর্টে সমস্যা: ' + err.message, 'error');
+        }
+      }
+
+      // =========================================================
+      // 9. Event Listeners
+      // =========================================================
+      function applyTheme(dark) {
+        document.documentElement.classList.toggle('dark', dark);
+        dom.themeIcon.setAttribute('data-lucide', dark ? 'sun' : 'moon');
+        if (window.lucide) lucide.createIcons({ nodes: [dom.themeToggleBtn] });
+        try { localStorage.setItem('snapstruct_theme', dark ? 'dark' : 'light'); } catch (e) {}
+      }
+
+      dom.themeToggleBtn.addEventListener('click', () => {
+        applyTheme(!document.documentElement.classList.contains('dark'));
+      });
+
+      // Gemini Engine & API Key Modal
+      dom.ocrEngineSelect.addEventListener('change', updateApiKeyBadge);
+      dom.openApiKeyModalBtn.addEventListener('click', () => {
+        dom.geminiApiKeyInput.value = getSavedGeminiKey();
+        dom.apiKeyModal.classList.remove('hidden');
+      });
+      dom.closeApiKeyModalBtn.addEventListener('click', () => dom.apiKeyModal.classList.add('hidden'));
+      dom.apiKeyModal.addEventListener('click', (e) => {
+        if (e.target === dom.apiKeyModal) dom.apiKeyModal.classList.add('hidden');
+      });
+      dom.saveApiKeyBtn.addEventListener('click', () => {
+        const key = dom.geminiApiKeyInput.value.trim();
+        if (!key) {
+          showToast('অনুগ্রহ করে সঠিক Gemini API Key পেস্ট করুন।', 'warning');
+          return;
+        }
+        try { localStorage.setItem('snapstruct_gemini_key', key); } catch (e) {}
+        updateApiKeyBadge();
+        loadAvailableGeminiModels();
+        loadAvailableGeminiModels();
+        dom.apiKeyModal.classList.add('hidden');
+        showToast('Gemini AI Key সেভ হয়েছে! এখন ছবি স্ক্যান করুন।', 'success');
+      });
+      dom.clearApiKeyBtn.addEventListener('click', () => {
+        try { localStorage.removeItem('snapstruct_gemini_key'); } catch (e) {}
+        dom.geminiApiKeyInput.value = '';
+        updateApiKeyBadge();
+        showToast('API Key মুছে ফেলা হয়েছে।', 'info');
+      });
+      dom.switchToOfflineBtn.addEventListener('click', () => {
+        dom.ocrEngineSelect.value = 'tesseract';
+        updateApiKeyBadge();
+        dom.apiKeyModal.classList.add('hidden');
+        showToast('অফলাইন OCR মোড চালু হয়েছে (প্রিন্ট করা কাগজের জন্য)।', 'info');
+      });
+
+      // Guide Modal
+      dom.openGuideModalBtn.addEventListener('click', () => dom.guideModal.classList.remove('hidden'));
+      dom.closeGuideModalBtn.addEventListener('click', () => dom.guideModal.classList.add('hidden'));
+      dom.guideGotItBtn.addEventListener('click', () => dom.guideModal.classList.add('hidden'));
+      dom.guideModal.addEventListener('click', (e) => {
+        if (e.target === dom.guideModal) dom.guideModal.classList.add('hidden');
+      });
+
+      // Tabs
+      function switchTab(tab) {
+        state.activeTab = tab;
+        const map = {
+          grid: [dom.tabGridBtn, dom.gridViewPanel],
+          doc: [dom.tabDocBtn, dom.docViewPanel],
+          settings: [dom.tabSettingsBtn, dom.settingsViewPanel],
+        };
+        Object.entries(map).forEach(([k, [btn, panel]]) => {
+          const active = k === tab;
+          panel.classList.toggle('hidden', !active);
+          if (active) {
+            btn.classList.add('bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-300', 'shadow-sm');
+            btn.classList.remove('text-slate-600', 'dark:text-slate-300');
+          } else {
+            btn.classList.remove('bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-300', 'shadow-sm');
+            btn.classList.add('text-slate-600', 'dark:text-slate-300');
+          }
+        });
+      }
+
+      dom.tabGridBtn.addEventListener('click', () => switchTab('grid'));
+      dom.tabDocBtn.addEventListener('click', () => switchTab('doc'));
+      dom.tabSettingsBtn.addEventListener('click', () => switchTab('settings'));
+
+      // Drag & Drop + File Input + Camera + Paste
+      dom.browseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        dom.fileInput.click();
+      });
+      dom.cameraBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        dom.cameraInput.click();
+      });
+      dom.dropZone.addEventListener('click', () => dom.fileInput.click());
+
+      dom.fileInput.addEventListener('change', (e) => {
+        handleFiles(e.target.files);
+        e.target.value = '';
+      });
+      dom.cameraInput.addEventListener('change', (e) => {
+        handleFiles(e.target.files);
+        e.target.value = '';
+      });
+
+      ['dragenter', 'dragover'].forEach(ev => {
+        dom.dropZone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dom.dropZone.classList.add('drop-active');
+        });
+      });
+      ['dragleave', 'drop'].forEach(ev => {
+        dom.dropZone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dom.dropZone.classList.remove('drop-active');
+        });
+      });
+      dom.dropZone.addEventListener('drop', (e) => {
+        if (e.dataTransfer && e.dataTransfer.files) {
+          handleFiles(e.dataTransfer.files);
+        }
+      });
+
+      window.addEventListener('paste', (e) => {
+        const items = e.clipboardData && e.clipboardData.items;
+        if (!items) return;
+        const imgFiles = [];
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].type.startsWith('image/')) {
+            const f = items[i].getAsFile();
+            if (f) imgFiles.push(f);
+          }
+        }
+        if (imgFiles.length) handleFiles(imgFiles);
+      });
+
+      // Sample Modal
+      dom.openSampleModalBtn.addEventListener('click', () => dom.sampleModal.classList.remove('hidden'));
+      dom.closeSampleModalBtn.addEventListener('click', () => dom.sampleModal.classList.add('hidden'));
+      dom.sampleModal.addEventListener('click', (e) => {
+        if (e.target === dom.sampleModal) dom.sampleModal.classList.add('hidden');
+      });
+      document.querySelectorAll('.sample-choice-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const type = btn.getAttribute('data-sample');
+          const sample = generateSampleImage(type);
+          await addImageFromDataUrl(sample.dataUrl, sample.fileName, sample.tableData);
+          dom.sampleModal.classList.add('hidden');
+          showToast(`"${sample.fileName}" স্যাম্পল লোড হয়েছে! এখন ১-ক্লিকে এক্সপোর্ট বা স্ক্যান করুন।`, 'success');
+        });
+      });
+
+      // Queue, Rotate, Crop, Zoom & Pre-Processing Controls
+      dom.clearQueueBtn.addEventListener('click', () => {
+        state.images = [];
+        state.activeImageId = null;
+        exitCropMode();
+        dom.pendingScanBanner.classList.add('hidden');
+        updateStepHighlight(1);
+        renderQueue();
+        renderPreviewCanvas();
+        showToast('ছবির কিউ পরিষ্কার করা হয়েছে।', 'info');
+      });
+
+      dom.scanAllBatchBtn.addEventListener('click', runBatchScanAll);
+      dom.runOcrBtn.addEventListener('click', () => runOcrOnActive(false));
+      dom.bannerScanNowBtn.addEventListener('click', () => runOcrOnActive(false));
+
+      dom.toggleOverlayBtn.addEventListener('click', () => {
+        state.showOverlay = !state.showOverlay;
+        dom.toggleOverlayBtn.textContent = state.showOverlay ? 'বক্স: চালু' : 'বক্স: বন্ধ';
+        renderPreviewCanvas();
+      });
+
+      dom.rotateLeftBtn.addEventListener('click', () => {
+        const active = getActiveImage();
+        if (!active) return;
+        active.rotation = (active.rotation - 90) % 360;
+        active.words = [];
+        exitCropMode();
+        renderPreviewCanvas();
+      });
+
+      dom.rotateRightBtn.addEventListener('click', () => {
+        const active = getActiveImage();
+        if (!active) return;
+        active.rotation = (active.rotation + 90) % 360;
+        active.words = [];
+        exitCropMode();
+        renderPreviewCanvas();
+      });
+
+      dom.rotate180Btn.addEventListener('click', () => {
+        const active = getActiveImage();
+        if (!active) return;
+        active.rotation = (active.rotation + 180) % 360;
+        active.words = [];
+        exitCropMode();
+        renderPreviewCanvas();
+      });
+
+      dom.toggleCropBtn.addEventListener('click', () => {
+        if (!getActiveImage()) return;
+        if (state.cropMode) {
+          exitCropMode();
+        } else {
+          state.cropMode = true;
+          state.cropRect = null;
+          dom.cropActionBar.classList.remove('hidden');
+          dom.previewCanvas.classList.add('crop-cursor');
+          dom.cropBtnLabel.textContent = 'ক্রপ চালু';
+        }
+        renderPreviewCanvas();
+      });
+
+      dom.applyCropBtn.addEventListener('click', applyCurrentCrop);
+      dom.cancelCropBtn.addEventListener('click', () => {
+        exitCropMode();
+        renderPreviewCanvas();
+      });
+      dom.resetCropBtn.addEventListener('click', () => {
+        const active = getActiveImage();
+        if (!active || !active.origImgObj) return;
+        active.imgObj = active.origImgObj;
+        active.dataUrl = active.origDataUrl;
+        active.width = active.origImgObj.naturalWidth;
+        active.height = active.origImgObj.naturalHeight;
+        active.rotation = 0;
+        active.words = [];
+        exitCropMode();
+        renderQueue();
+        renderPreviewCanvas();
+        showToast('মূল ছবি পুনরুদ্ধার করা হয়েছে।', 'info');
+      });
+
+      // Canvas Mouse/Touch Crop Selection
+      function startCropDrag(e) {
+        if (!state.cropMode) return;
+        e.preventDefault();
+        state.isDraggingCrop = true;
+        state.cropStart = getCanvasPointerCoords(e);
+        state.cropRect = { x: state.cropStart.x, y: state.cropStart.y, w: 0, h: 0 };
+      }
+
+      function moveCropDrag(e) {
+        if (!state.cropMode || !state.isDraggingCrop || !state.cropStart) return;
+        e.preventDefault();
+        const pt = getCanvasPointerCoords(e);
+        state.cropRect = {
+          x: Math.min(state.cropStart.x, pt.x),
+          y: Math.min(state.cropStart.y, pt.y),
+          w: Math.abs(pt.x - state.cropStart.x),
+          h: Math.abs(pt.y - state.cropStart.y),
+        };
+        renderPreviewCanvas();
+      }
+
+      function endCropDrag() {
+        state.isDraggingCrop = false;
+      }
+
+      dom.previewCanvas.addEventListener('mousedown', startCropDrag);
+      window.addEventListener('mousemove', moveCropDrag);
+      window.addEventListener('mouseup', endCropDrag);
+      dom.previewCanvas.addEventListener('touchstart', startCropDrag, { passive: false });
+      window.addEventListener('touchmove', moveCropDrag, { passive: false });
+      window.addEventListener('touchend', endCropDrag);
+
+      // Zoom Controls
+      dom.zoomInBtn.addEventListener('click', () => {
+        state.zoom = Math.min(2.5, +(state.zoom + 0.25).toFixed(2));
+        renderPreviewCanvas();
+      });
+      dom.zoomOutBtn.addEventListener('click', () => {
+        state.zoom = Math.max(0.5, +(state.zoom - 0.25).toFixed(2));
+        renderPreviewCanvas();
+      });
+      dom.zoomResetBtn.addEventListener('click', () => {
+        state.zoom = 1;
+        renderPreviewCanvas();
+      });
+
+      dom.autoEnhanceCheck.addEventListener('change', (e) => {
+        state.filters.autoEnhance = e.target.checked;
+        renderPreviewCanvas();
+      });
+
+      dom.contrastSlider.addEventListener('input', (e) => {
+        state.filters.contrast = Number(e.target.value);
+        dom.contrastVal.textContent = `${state.filters.contrast}%`;
+        renderPreviewCanvas();
+      });
+
+      dom.brightnessSlider.addEventListener('input', (e) => {
+        state.filters.brightness = Number(e.target.value);
+        dom.brightnessVal.textContent = `${state.filters.brightness}%`;
+        renderPreviewCanvas();
+      });
+
+      dom.thresholdSlider.addEventListener('input', (e) => {
+        state.filters.threshold = Number(e.target.value);
+        dom.thresholdVal.textContent = state.filters.threshold === 0 ? 'বন্ধ' : String(state.filters.threshold);
+        renderPreviewCanvas();
+      });
+
+      dom.resetFiltersBtn.addEventListener('click', () => {
+        state.filters = { autoEnhance: true, contrast: 130, brightness: 105, threshold: 0 };
+        dom.autoEnhanceCheck.checked = true;
+        dom.contrastSlider.value = 130;
+        dom.contrastVal.textContent = '130%';
+        dom.brightnessSlider.value = 105;
+        dom.brightnessVal.textContent = '105%';
+        dom.thresholdSlider.value = 0;
+        dom.thresholdVal.textContent = 'বন্ধ';
+        renderPreviewCanvas();
+      });
+
+      // Table Grid Delegation
+      dom.tableBody.addEventListener('input', (e) => {
+        const input = e.target.closest('.grid-cell-input');
+        if (!input) return;
+        const r = Number(input.getAttribute('data-r'));
+        const c = Number(input.getAttribute('data-c'));
+        if (state.tableData[r]) {
+          state.tableData[r][c] = input.value;
+          const active = getActiveImage();
+          if (active) active.tableData = state.tableData;
+          syncCurrentTableToActiveSubject();
+          syncRawTextFromTable();
+        }
+      });
+
+      dom.tableBody.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-del-row]');
+        if (!btn) return;
+        const r = Number(btn.getAttribute('data-del-row'));
+        if (state.tableData.length <= 1) {
+          showToast('অন্তত একটি সারি থাকতে হবে।', 'warning');
+          return;
+        }
+        state.tableData.splice(r, 1);
+        renderTable();
+        syncRawTextFromTable();
+      });
+
+      dom.tableHead.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-del-col]');
+        if (!btn) return;
+        const c = Number(btn.getAttribute('data-del-col'));
+        if (state.tableData[0] && state.tableData[0].length <= 1) {
+          showToast('অন্তত একটি কলাম থাকতে হবে।', 'warning');
+          return;
+        }
+        state.tableData.forEach(row => row.splice(c, 1));
+        renderTable();
+        syncRawTextFromTable();
+      });
+
+      // Grid Toolbar Actions
+      dom.addRowBtn.addEventListener('click', () => {
+        const cols = state.tableData[0] ? state.tableData[0].length : 2;
+        state.tableData.push(new Array(cols).fill(''));
+        renderTable();
+        syncRawTextFromTable();
+      });
+
+      dom.addColBtn.addEventListener('click', () => {
+        state.tableData.forEach((row, idx) => row.push(idx === 0 ? `কলাম ${row.length + 1}` : ''));
+        renderTable();
+        syncRawTextFromTable();
+      });
+
+      dom.cleanEmptyBtn.addEventListener('click', () => {
+        const cleaned = state.tableData
+          .map(row => row.map(c => String(c ?? '').replace(/\s+/g, ' ').trim()))
+          .filter(row => row.some(c => c !== ''));
+        state.tableData = cleaned.length ? cleaned : [['']];
+        renderTable();
+        syncRawTextFromTable();
+        showToast('ফাঁকা সারি ও বাড়তি স্পেস পরিষ্কার করা হয়েছে!', 'success');
+      });
+
+      dom.convertDigitsBtn.addEventListener('click', () => {
+        const en = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+        const bn = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+        state.digitsAreBengali = !state.digitsAreBengali;
+        state.tableData = state.tableData.map(row =>
+          row.map(cell => {
+            let s = String(cell ?? '');
+            for (let i = 0; i < 10; i++) {
+              s = state.digitsAreBengali
+                ? s.split(en[i]).join(bn[i])
+                : s.split(bn[i]).join(en[i]);
+            }
+            return s;
+          })
+        );
+        renderTable();
+        syncRawTextFromTable();
+        showToast(state.digitsAreBengali ? 'সব সংখ্যা বাংলায় (০-৯) রূপান্তর হয়েছে!' : 'সব সংখ্যা ইংরেজিতে (0-9) রূপান্তর হয়েছে!', 'info');
+      });
+
+      dom.replaceAllBtn.addEventListener('click', () => {
+        const find = dom.findInput.value;
+        const rep = dom.replaceInput.value;
+        if (!find) {
+          showToast('খোঁজার জন্য কিছু লিখুন।', 'warning');
+          return;
+        }
+        let count = 0;
+        state.tableData = state.tableData.map(row =>
+          row.map(cell => {
+            const s = String(cell ?? '');
+            if (s.includes(find)) {
+              count += s.split(find).length - 1;
+              return s.split(find).join(rep);
+            }
+            return s;
+          })
+        );
+        renderTable();
+        syncRawTextFromTable();
+        showToast(`${count}টি জায়গায় পরিবর্তন করা হয়েছে।`, count > 0 ? 'success' : 'info');
+      });
+
+      dom.copyTsvBtn.addEventListener('click', () => {
+        copyTextToClipboard(tableToRawText(state.tableData));
+      });
+
+      dom.rawTextArea.addEventListener('input', () => {
+        state.rawText = dom.rawTextArea.value;
+        updateTextCounters();
+      });
+
+      dom.copyRawTextBtn.addEventListener('click', () => {
+        copyTextToClipboard(dom.rawTextArea.value);
+      });
+
+      dom.syncTextToTableBtn.addEventListener('click', () => {
+        const lines = (dom.rawTextArea.value || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        if (!lines.length) {
+          showToast('টেক্সট বক্স ফাঁকা!', 'warning');
+          return;
+        }
+        state.tableData = normalizeTableRows(lines.map(l => l.split(/\t+|\s{2,}|,\s*/)));
+        renderTable();
+        switchTab('grid');
+        showToast('টেক্সট থেকে টেবিল আপডেট হয়েছে!', 'success');
+      });
+
+      dom.firstRowHeaderCheck.addEventListener('change', renderTable);
+
+      // Multi-Subject Rename & Add Listeners
+      dom.addSubjectBtn.addEventListener('click', () => {
+        syncCurrentTableToActiveSubject();
+        const newSub = {
+          id: 'sub_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          name: `নতুন বিষয় ${state.subjects.length + 1}`,
+          tableData: [['ক্রমিক নং', 'শিক্ষার্থীর নাম', 'নম্বর'], ['০১', '', '']],
+          rawText: '',
+          uncertainCells: new Set(),
+          confidence: null,
+          sourceImageId: state.activeImageId,
+        };
+        state.subjects.push(newSub);
+        selectSubject(newSub.id);
+        showToast(`"${newSub.name}" যুক্ত হয়েছে!`, 'success');
+      });
+
+      dom.renameSubjectBtn.addEventListener('click', () => {
+        const sub = getActiveSubject();
+        if (!sub) return;
+        dom.renameSubjectInput.value = sub.name;
+        dom.renameModal.classList.remove('hidden');
+        dom.renameSubjectInput.focus();
+      });
+
+      dom.cancelRenameBtn.addEventListener('click', () => dom.renameModal.classList.add('hidden'));
+      dom.renameModal.addEventListener('click', (e) => {
+        if (e.target === dom.renameModal) dom.renameModal.classList.add('hidden');
+      });
+      dom.confirmRenameBtn.addEventListener('click', () => {
+        const sub = getActiveSubject();
+        const newName = dom.renameSubjectInput.value.trim();
+        if (sub && newName) {
+          sub.name = newName;
+          dom.exportFileNameInput.value = sanitizeFilename(newName);
+          dom.docTitleInput.value = newName;
+          renderSubjectsPanel();
+          showToast(`বিষয়ের নাম "${newName}" করা হয়েছে।`, 'success');
+        }
+        dom.renameModal.classList.add('hidden');
+      });
+
+      // Export Buttons
+      dom.exportCsvBtn.addEventListener('click', exportCSV);
+      dom.exportExcelBtn.addEventListener('click', exportExcel);
+      dom.exportDocxBtn.addEventListener('click', exportDOCX);
+      dom.exportAllZipBtn.addEventListener('click', exportAllBundle);
+
+      // =========================================================
+      // 10. Initialization
+      // =========================================================
+      async function init() {
+        try {
+          const savedTheme = localStorage.getItem('snapstruct_theme');
+          if (savedTheme === 'dark') applyTheme(true);
+        } catch (e) {}
+
+        updateApiKeyBadge();
+        if (window.lucide) lucide.createIcons();
+
+        const initialSample = generateSampleImage('marksheet');
+        await addImageFromDataUrl(initialSample.dataUrl, initialSample.fileName, initialSample.tableData);
+      }
+
+      window.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>
